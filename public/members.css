@@ -42,7 +42,7 @@ header{gap:16px}header nav{white-space:nowrap}header nav{gap:clamp(12px,1.75vw,3
 .faces label{position:relative;place-items:center;text-align:center}
 .faces input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.faces span{display:grid;place-items:center;width:100%;min-height:44px;border-radius:8px;cursor:pointer;font-size:24px}.faces input:checked+span{background:#ffca6230;outline:1px solid var(--gold)}.faces input:focus-visible+span{outline:2px solid white}
 .numbers,.breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px;margin:28px 0}
-.numbers>div,.breakdown>div{display:grid;align-content:start;padding:18px 14px;background:#17191ef5;box-shadow:inset 0 1px 0 #ffffff16;border-radius:13px;min-width:0}
+.numbers>button,.breakdown>button{display:grid;align-content:start;padding:18px 14px;background:#17191ef5;box-shadow:inset 0 1px 0 #ffffff16;border-radius:13px;min-width:0}
 .numbers strong{color:var(--gold);font:clamp(31px,3.2vw,48px)/1.25 Os;margin-bottom:6px}.numbers span,.breakdown{font-size:14px}
 .breakdown{grid-template-columns:repeat(3,minmax(0,1fr))}
 .breakdown progress{width:100%;height:9px;accent-color:var(--gold);margin-top:12px}
@@ -80,10 +80,10 @@ header{gap:16px}header nav{white-space:nowrap}header nav{gap:clamp(12px,1.75vw,3
  #memberUI .tabs{margin:18px 0 14px;gap:6px}
  #memberUI .tabs button{flex:1 0 auto;padding-inline:11px}
  .numbers,.breakdown{margin:14px 0}
- .numbers>div,.breakdown>div{padding:13px 11px}
- .numbers>div:last-child:nth-child(odd),.breakdown>div:last-child:nth-child(odd){grid-column:1/-1}
- .numbers>div:last-child:nth-child(odd){display:flex;gap:12px;align-items:center}
- .numbers>div:last-child:nth-child(odd) strong{margin:0}
+ .numbers>button,.breakdown>button{padding:13px 11px}
+ .numbers>button:last-child:nth-child(odd),.breakdown>button:last-child:nth-child(odd){grid-column:1/-1}
+ .numbers>button:last-child:nth-child(odd){display:flex;gap:12px;align-items:center}
+ .numbers>button:last-child:nth-child(odd) strong{margin:0}
  .faces{grid-template-columns:repeat(4,minmax(0,1fr))}
  #memberUI .faces span{font-size:24px}
  #actions .starBar{flex-basis:min(100%,280px);justify-content:space-between}
@@ -91,3 +91,28 @@ header{gap:16px}header nav{white-space:nowrap}header nav{gap:clamp(12px,1.75vw,3
  .authCard form{gap:14px}
 }
 @media(max-width:360px){.breakdown{grid-template-columns:1fr}.who .mcBtn{padding-inline:9px}}
+
+header #profileLink{background:var(--gold);color:#171411;font-weight:700;padding:0 18px;border-radius:30px}
+header #profileLink:hover{background:#ffe1a0}
+header #profileLink::before{filter:brightness(.12)}
+@media(max-width:940px){header #menuToggle{margin-left:auto}header #profileLink{margin-left:0;padding:0 14px}}
+.film{position:relative}
+.filmOpen{display:block;text-align:left;width:100%}
+.quick{display:flex;gap:5px;position:absolute;top:8px;right:8px}
+.quick button{display:grid;place-items:center;background:#090b10eb;color:white;border-radius:50%;width:40px;height:40px;border:1px solid #ffffff65;box-shadow:0 2px 8px #0005;touch-action:manipulation}
+.quick svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+.quick button[aria-pressed=true]{background:var(--gold);color:#171411;border-color:#171411}
+.quick [data-mark=wish][aria-pressed=true] svg{fill:currentColor}
+.quick [data-mark=views][aria-pressed=true] circle{fill:currentColor}
+.quick [data-mark=views][aria-pressed=true] path{stroke:var(--gold)}
+.quick button[aria-busy=true]{border-style:dashed;cursor:progress}
+.film button:focus-visible,#memberUI .quick button:focus-visible{outline:3px solid white;outline-offset:2px;box-shadow:0 0 0 6px #14151a}
+@media(hover:hover){.quick button:hover{transform:scale(1.09);border-color:var(--gold)}}
+@media(prefers-reduced-motion:no-preference){.quick button{transition:transform .16s ease}}
+@media(prefers-reduced-motion:reduce){.film{animation:none}.film:hover img{transform:none}}
+.numbers button,.breakdown button{text-align:left;font-variant-numeric:tabular-nums}
+.numbers button:hover,.breakdown button:hover{background:#282830;box-shadow:inset 0 0 0 1px var(--gold)}
+#personal,#actions,.film button{scroll-margin-top:110px}
+#personal .grid>div{min-width:0;overflow-wrap:anywhere}
+.markNotice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:16px 24px;background:#212228;color:white;z-index:999;border-radius:12px}
+dialog{overscroll-behavior:contain}

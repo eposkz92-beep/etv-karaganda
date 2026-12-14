@@ -9,13 +9,21 @@ const digitsForHome=n=>n.toLocaleString('ru').replace(/^([0-9])([0-9]{3})$/,'$1�
 [273209,'bg12.webp','Макото может исправить любую ошибку прыжком во времени. С этой истории Мамору Хосоды начался наш Аниме-клуб.'],
 [425,'bg0.webp','Рыцарь вызывает Смерть на партию в шахматы. С этого фильма Ингмара Бергмана в Караганде началась история клуба.']];
 function feature(i){let [id,img,desc]=highlights[i],f=byId(id);$('scene').innerHTML='<img class="'+(id?'':'clubphoto')+'" alt="'+(id?'':'Участники киноклуба eTV')+'" src="'+img+'">';if(!id){$('feature').innerHTML='<div class="enter"><div class="tag">Караганда · с 2013 года</div><h1>Киноклуб eTV</h1><p>'+desc+'</p><div class="actions"><a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>'}else $('feature').innerHTML='<div class="enter"><div class="tag">Караганда  /  '+dateText(f.date)+'</div><h1 class="'+(f.title.length>18?'long':'')+'">'+f.title+'</h1><div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].map(s=>'<span>'+s+'</span>').join('')+'</div><p>'+desc+'</p><div class="actions"><button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>';$('slides').innerHTML=highlights.map(([key,url],j)=>'<button aria-label="'+(key?byId(key).title:'Киноклуб eTV')+'" title="'+(key?byId(key).title:'Киноклуб eTV')+'" class="'+(i===j?'active':'')+'" data-site="feature" data-num="'+j+'" style="background-image:url('+url+')"></button>').join('')}
-function art(f){if(f.book)return '<span class="art coverbook"><small>'+esc(f.club)+'</small><strong>'+esc(f.title.slice(0,65))+'</strong><em>'+esc(f.dir)+'</em></span>';return '<span class="art">'+(f.poster?'<img loading="lazy" alt="'+esc(f.title)+'" src="'+f.poster+'">':'<span class="fallback">'+esc(f.title)+'</span>')+'</span>'}
+function art(f){if(f.book)return '<span class="art coverbook"><small>'+esc(f.club)+'</small><strong>'+esc(f.title.slice(0,65))+'</strong><em>'+esc(f.dir)+'</em></span>';return '<span class="art">'+(f.poster?'<img loading="lazy" width="300" height="450" alt="" src="'+f.poster+'">':'<span class="fallback">'+esc(f.title)+'</span>')+'</span>'}
 function kpurl(f){return f.id?'https://www.kinopoisk.ru/'+(f.tv?'series':'film')+'/'+f.id+'/':'https://www.kinopoisk.ru/index.php?kp_query='+encodeURIComponent(f.title+' '+(f.year||''))}
 function rating(f,full=false){
  if(f.book)return '';
  let list=[['kp','КП',kpurl(f)],['imdb','IMDb','https://www.imdb.com/title/'+f.imdbId+'/'],['rt','RT','https://www.rottentomatoes.com/'+f.rtLink]];
  return '<span class="scores">'+list.filter(([k])=>full||f[k]!=null).map(([k,label,url])=>{let v=f[k]==null?'—':k==='rt'?f[k]+'%':Number(f[k]).toFixed(1);let body='<span class="'+k+'">'+(full&&k==='rt'?'Rotten Tomatoes':label)+' <strong>'+v+'</strong></span>';return full&&f[k]!=null&&(k!=='imdb'||f.imdbId)?'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+body+'</a>':body}).join('')+'</span>'}
-function card(f,i,count=1,home=false){return '<button class="film" style="--delay:'+Math.min(i,10)*.034+'s" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'}
+function posterTools(f){
+ const m=window.etvAccount?.marks?.(f.idx)
+ function icon(field,label,path){
+  const name=esc(label+' · '+f.title)
+  return '<button type="button" data-mark="'+field+'" data-index="'+f.idx+'" aria-label="'+name+'" title="'+name+'" aria-pressed="'+!!m?.[field]+'"><svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg></button>'
+ }
+ return '<div class="quick">'+icon('views',f.book?'Прочитано':'Просмотрено','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')+icon('wish','В закладках','<path d="M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z"/>')+'</div>'
+}
+function card(f,i,count=1,home=false,tools=true){return '<article class="film" style="--delay:'+Math.min(i,10)*.034+'s"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
 feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');
 function dialog(body){$('detail').innerHTML='<button class="close" aria-label="Закрыть" data-site="close">×</button>'+body;$('detail').showModal()}
 function details(i){
@@ -75,6 +83,7 @@ function about(){dialog('<h2>Об архиве</h2><p>Журнал клуба eT
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('theater').hidden)closeShow()});
 
 document.addEventListener('click',event=>{
+ if(event.target.closest('[data-mark]')&&!window.etvAccount){navigate('profile');return}
  const b=event.target.closest('[data-site]');if(!b)return
  const ops={show,music,reset,expand,about,hideMusic,stopStream,closeShow,details,feature,director,switchTab,drill,play,spotify,close:()=>b.closest('dialog')?.close(),refresh:()=>location.reload()}
  if(Object.hasOwn(ops,b.dataset.site))ops[b.dataset.site](Number(b.dataset.num))

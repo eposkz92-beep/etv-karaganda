@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "kinoclub-etv",
+    "public": "public",
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "headers": [
+      {"source": "**/*.@(webp|jpg|mp3|ttf)", "headers": [{"key": "Cache-Control", "value": "public,max-age=604800"}]},
+      {"source": "**/*.@(html|js|json)", "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
+    ]
+  }
+}

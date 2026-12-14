@@ -26,12 +26,26 @@ function journalUI(data){
  const time=data?new Date(data.checked).toLocaleString('ru',{timeZone:'Asia/Almaty',dateStyle:'short',timeStyle:'short'}):'';
  document.querySelector('#checked').textContent=time?'Сверено с журналом '+time+' · Караганда':'Сохранённая версия журнала · '+last;
 }
+const feed=location.hostname.endsWith('.github.io')?'./':'https://eposkz92-beep.github.io/posle-titrov/';
+const cacheKey='etv-karaganda:journal:v1';
+async function getJson(url){
+ const res=await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(6000)});
+ if(!res.ok)throw Error('Journal unavailable');
+ return res.json()
+}
 async function loadJournal(){
  let data;
- try{const res=await fetch('./journal.json',{cache:'no-store',signal:AbortSignal.timeout(6500)});if(res.ok){data=await res.json();mergeJournal(data);try{localStorage.setItem('etv-karaganda:journal:v1',JSON.stringify(data))}catch{}}else throw Error()}
- catch{try{data=JSON.parse(localStorage.getItem('etv-karaganda:journal:v1'));mergeJournal(data)}catch{}}
+ const candidates=[];
+ try{candidates.push(JSON.parse(localStorage.getItem(cacheKey)))}catch{}
+ await Promise.all([...new Set([feed,'./'])].map(async base=>{
+   try{candidates.push(await getJson(base+'journal.json'))}catch{}
+ }));
+ for(const candidate of candidates.filter(x=>x?.rows?.length>=1100&&Date.parse(x.checked)).sort((a,b)=>Date.parse(b.checked)-Date.parse(a.checked))){
+   try{mergeJournal(candidate);data=candidate;break}catch{}
+ }
+ if(data)try{localStorage.setItem(cacheKey,JSON.stringify(data))}catch{}
  journalUI(data);
  const app=document.createElement('script');app.src='app.js';document.body.append(app);
- setInterval(async()=>{try{const res=await fetch('./status.json',{cache:'no-store'});if(res.ok&&(await res.json()).checked!==data?.checked)document.getElementById('refresh').hidden=false}catch{}},900000)
+ setInterval(async()=>{try{const current=await getJson(feed+'status.json');if(!data||current.checked>data.checked)document.getElementById('refresh').hidden=false}catch{}},900000)
 }
 loadJournal()

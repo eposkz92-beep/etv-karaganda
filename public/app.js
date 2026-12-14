@@ -2,8 +2,8 @@ archive.forEach((f,i)=>f.idx=-i-1);
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),clean=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,''),dateText=s=>new Date(s+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'}),duration=n=>n?(Math.floor(n/60)?Math.floor(n/60)+' ч ':'')+(n%60?n%60+' мин':''):'',fmt=n=>n.toLocaleString('ru'),uniq=a=>[...new Set(a)],dec=f=>f.year?Math.floor(f.year/10)*10+'-е':'',byId=id=>films.find(f=>f.id===id)||archive.find(f=>f.id===id);
 const groups=new Map();
 films.forEach((f,i)=>{f.idx=i;f.key=(f.id&&(!f.tv||!f.title.match(/сезон|Коломбо|Королевство|зеркало/i))?f.id:null)||[clean(f.title),f.year,clean(f.dir),f.year?'':i].join('|');if(!groups.has(f.key))groups.set(f.key,[]);groups.get(f.key).push(f)});
-const highlights=[
-[0,'show/n2-0.jpg','С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве записей: '+films.length+'. Девять направлений клуба.'],
+const digitsForHome=n=>n.toLocaleString('ru').replace(/^([0-9])([0-9]{3})$/,'$1 $2');const highlights=[
+[0,'show/n2-0.jpg','С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.'],
 [258687,'space.webp','Купер отправляется за пределы Солнечной системы, чтобы найти новый дом для человечества. На Земле его ждёт дочь, для которой время идёт совсем иначе.'],
 [409,'bg10.webp','Стэнли Кубрик оставляет семью Торрансов на зиму в пустом отеле «Оверлук». Мы возвращались туда дважды.'],
 [273209,'bg12.webp','Макото может исправить любую ошибку прыжком во времени. С этой истории Мамору Хосоды начался наш Аниме-клуб.'],
@@ -52,8 +52,8 @@ function switchTab(i){if(!i)$('period').value='';stats(i)}
 function drill(i){reset();const t=tab,key=items[i][0];drillFilter=f=>t===1||(!f.book&&f.club!=='ТВ-клуб'&&(!(t===3||t===4)||f.originalSample)&&(t!==2||f.dir===key));$('date').value=$('period').value;$(['date','club','query','genres','countries','decade'][tab]).value=items[i][0];$('unique').checked=false;catalog();navigate('films')}
 $('period').onchange=()=>stats();
 function navigate(s){if(location.hash==='#'+s)route();else location.hash=s}
-function route(){let page=location.hash.slice(1);if(!['home','films','stats'].includes(page))page='home';for(let el of document.querySelectorAll('main'))el.hidden=el.id!==page;for(let a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);if(page==='films')catalog();if(page==='stats')stats();scrollTo(0,0)}
-onhashchange=route;route();
+function route(){let page=location.hash.slice(1);if(page==='contacts'){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#contacts'));$('contacts').scrollIntoView();return}if(!['home','films','stats','photos'].includes(page))page='home';for(let el of document.querySelectorAll('main'))el.hidden=el.id!==page;for(let a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);if(page==='films')catalog();if(page==='stats')stats();scrollTo(0,0)}
+onhashchange=route;route();const galleryScript=document.createElement('script');galleryScript.src='gallery.js';document.body.append(galleryScript);
 const audio=document.querySelector('audio'),tracks=['«Голубой Дунай» · Космическая одиссея','«Полёт валькирий» · Апокалипсис сегодня'],albums=[['Интерстеллар · Ханс Циммер','album/3B61kSKTxlY36cYgzvf3cP'],['Звёздные войны · Джон Уильямс','album/1HD2YLgCkCFOSeQRKWXifG'],['The Ecstasy of Gold · Эннио Морриконе','track/1CZ8dooVCpnWqlrLTac4eX']];
 let track=0;audio.volume=.35;
 function music(){$('player').showModal()}

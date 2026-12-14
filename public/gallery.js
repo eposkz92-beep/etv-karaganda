@@ -1,0 +1,62 @@
+const yearsInArchive=[...new Set(photoAlbums.map(a=>a.date.slice(0,4)))];
+const viewer=$('photoViewer'),feedAlbums=$('albumFeed');
+let currentAlbum,frameNo=0;
+const monthWords='января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ');
+const monthNames='Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь'.split(' ');
+function albumDate(a){
+ const [year,month,day]=a.date.split('-');
+ return day?Number(day)+' '+monthWords[month-1]+' '+year:month?monthNames[month-1]+' '+year:year;
+}
+function plural(n,forms){return n+' '+forms[(n%100>=11&&n%100<=14)?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]}
+function summary(list){
+ return plural(list.length,['альбом','альбома','альбомов'])+' · '+plural(list.reduce((sum,a)=>sum+a.pics.length,0),['снимок','снимка','снимков']);
+}
+function albumCard(a,wide=false){
+ return '<button class="album" data-album="'+a.id+'" aria-label="'+esc(a.title)+', '+albumDate(a)+'"><span class="frame"><img loading="lazy" decoding="async" alt="" src="gallery/'+a.cover+'-cover.webp">'+(wide===true&&a.pics.length>=3?(a.id==='n1'?['n1-5','n1-6']:a.pics.filter(k=>k!==a.cover).slice(-2)).map(k=>'<img loading="lazy" decoding="async" alt="" src="gallery/'+k+'.webp">').join(''):'')+'<span class="qty">'+a.pics.length+' фото</span></span><time datetime="'+a.date+'">'+albumDate(a)+'</time><strong>'+esc(a.title)+'</strong></button>';
+}
+function showArchive(){
+ const year=$('timelineYear').value,query=clean($('albumSearch').value);
+ const list=photoAlbums.filter(a=>a.date.startsWith(year)&&clean(a.title+' '+albumDate(a)).includes(query));
+ if($('order').value==='old')list.reverse();
+ $('albumCount').textContent=summary(list);
+ feedAlbums.innerHTML=list.length?[...new Set(list.map(a=>a.date.slice(0,4)))].map(y=>{
+ const group=list.filter(a=>a.date.startsWith(y));
+ return '<section class="era"><h2>'+y+'</h2><div class="albumGrid">'+group.map(a=>albumCard(a,group.length===1)).join('')+'</div></section>'
+ }).join(''):'<div class="empty">Подходящих альбомов нет. Измените год или запрос.</div>';
+}
+$('timelineYear').innerHTML='<option value="">Все годы</option>'+yearsInArchive.map(y=>'<option>'+y+'</option>').join('');
+for(const id of ['timelineYear','albumSearch','order'])$(id).oninput=showArchive;
+$('clearAlbums').onclick=()=>{$('timelineYear').value='';$('albumSearch').value='';$('order').value='new';showArchive()};
+$('previewAlbums').innerHTML=['n2','n9','v22'].map(id=>albumCard(photoAlbums.find(a=>a.id===id))).join('');
+$('previewCount').textContent=summary(photoAlbums);
+function picture(index){
+ const a=currentAlbum,n=a.pics.length;
+ frameNo=(index+n)%n;
+ const key=a.pics[frameNo],img=new Image();
+ img.alt=a.title+', '+albumDate(a)+', снимок '+(frameNo+1);
+ img.src='gallery/'+key+'.webp';img.draggable=false;
+ $('photoStage').replaceChildren(img);
+ $('position').textContent=(frameNo+1)+' / '+n;
+ viewer.querySelectorAll('.turn').forEach(b=>b.disabled=n<2);
+ const next=new Image();next.src='gallery/'+a.pics[(frameNo+1)%n]+'.webp';
+}
+function openAlbum(id){
+ currentAlbum=photoAlbums.find(a=>a.id===id);if(!currentAlbum)return;
+ $('albumName').textContent=currentAlbum.title;
+ $('albumWhen').textContent=albumDate(currentAlbum);
+ picture(0);viewer.showModal();document.body.style.overflow='hidden';
+}
+document.addEventListener('click',event=>{
+ const target=event.target.closest('[data-album]');if(target)openAlbum(target.dataset.album)
+});
+viewer.onclose=()=>{document.body.style.overflow='';$('photoStage').replaceChildren()};
+viewer.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();picture(frameNo+(e.key==='ArrowRight'?1:-1))}};
+let touch;
+viewer.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true});
+viewer.addEventListener('touchend',e=>{if(!touch)return;const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.4)picture(frameNo+(dx<0?1:-1));touch=null},{passive:true});
+$('photoPrev').onclick=()=>picture(frameNo-1);$('photoNext').onclick=()=>picture(frameNo+1);
+function menuToggle(open){$('mainNav').classList.toggle('expanded',open);$('menuToggle').setAttribute('aria-expanded',String(open))}
+$('menuToggle').onclick=()=>menuToggle(!$('mainNav').classList.contains('expanded'));
+document.addEventListener('click',event=>{if(!event.target.closest('#menuToggle'))menuToggle(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menuToggle(false)});
+showArchive();

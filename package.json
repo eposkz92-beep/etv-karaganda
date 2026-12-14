@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "esbuild": "0.28.2",
+    "firebase": "13.5.0"
+  },
+  "private": true,
+  "scripts": {
+    "build": "node build-members.mjs",
+    "test": "node rules-test.mjs"
+  }
+}

@@ -1,0 +1,101 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function verified() {
+   return request.auth != null && request.auth.token.email_verified == true &&
+     request.auth.token.firebase.sign_in_provider in ['password','google.com'];
+  }
+  function me(id) { return verified() && request.auth.uid == id; }
+  function member() {
+   return verified() && exists(/databases/$(database)/documents/etvProfiles/$(request.auth.uid));
+  }
+  function connected(pair) {
+   return exists(/databases/$(database)/documents/etvLinks/$(pair)) &&
+     get(/databases/$(database)/documents/etvLinks/$(pair)).data.state == 'friends';
+  }
+  function readable(id) {
+   return resource.data.access == 'public' ||
+    (member() && (resource.data.access == 'members' ||
+      (resource.data.access == 'friends' && (connected(id + ':' + request.auth.uid) || connected(request.auth.uid + ':' + id)))));
+  }
+  function validKey(k) {return k is string && k.matches('w[0-9a-f]{24}');}
+  function reviewFor(id, work) {
+   return validKey(work) && id is string && id.matches(work + ':[a-zA-Z0-9_-]{1,128}') &&
+     get(/databases/$(database)/documents/etvPosts/$(id)).data.work == work &&
+     get(/databases/$(database)/documents/etvPosts/$(id)).data.parent == '';
+  }
+  // Thread reads are bounded. Account exports must still see all of the owner's records.
+  function discussionRead() {
+   return me(resource.data.author) || (member() && request.query.limit <= 150);
+  }
+  function validProfile(d) {
+   return d.keys().hasOnly(['nick','access','avatar','shelf','last','changed']) &&
+    d.nick is string && d.nick.size() >= 2 && d.nick.size() <= 32 &&
+    d.nick.matches('[a-zA-Zа-яА-ЯёЁӘәҒғҚқҢңӨөҰұҮүҺһІі0-9_.-][a-zA-Zа-яА-ЯёЁӘәҒғҚқҢңӨөҰұҮүҺһІі0-9 _.-]*[a-zA-Zа-яА-ЯёЁӘәҒғҚқҢңӨөҰұҮүҺһІі0-9_.-]') &&
+    d.avatar is int && d.avatar >= 0 && d.avatar < 8 &&
+    d.access in ['public','members','friends','private'] &&
+    d.shelf is map && d.shelf.size() <= 3000 && d.last is string &&
+    d.changed == request.time;
+  }
+  function validMark(d) {
+   let k=d.last;
+   return validKey(k) && (k in d.shelf || k in resource.data.shelf) &&
+    d.shelf.diff(resource.data.shelf).affectedKeys().hasOnly([k]) &&
+    (!(k in d.shelf) || (d.shelf[k] is map && d.shelf[k].keys().hasOnly(['score','views','wish','favorite']) &&
+     d.shelf[k].score is int && d.shelf[k].score >= 0 && d.shelf[k].score <= 10 &&
+     d.shelf[k].views is int && d.shelf[k].views >= 0 && d.shelf[k].views <= 999 &&
+     d.shelf[k].wish is bool && d.shelf[k].favorite is bool));
+  }
+  match /etvProfiles/{id} {
+   allow get: if me(id) || readable(id);
+   allow list: if request.query.limit <= 100 && (resource.data.access == 'public' ||
+     (resource.data.access == 'members' && member()));
+   allow create: if me(id) && validProfile(request.resource.data) && request.resource.data.shelf.size()==0 && request.resource.data.last=='';
+   allow update: if me(id) && validProfile(request.resource.data) &&
+     (request.resource.data.shelf==resource.data.shelf && request.resource.data.last==resource.data.last || validMark(request.resource.data));
+   allow delete: if me(id);
+   match /visits/{event} {
+    allow read,delete: if me(id);
+    allow create,update: if me(id) && member() && validKey(event) &&
+      request.resource.data.keys().hasOnly(['when']) && request.resource.data.when==request.time;
+   }
+  }
+  match /etvLinks/{pair} {
+   function party() {return verified() && (resource.data.sender==request.auth.uid || resource.data.receiver==request.auth.uid);}
+   allow read,delete: if party();
+   allow create: if member() && request.resource.data.keys().hasOnly(['sender','receiver','state']) &&
+     request.resource.data.sender==request.auth.uid && request.resource.data.receiver!=request.auth.uid &&
+     request.resource.data.receiver.matches('[a-zA-Z0-9_-]{1,128}') &&
+     pair == request.auth.uid + ':' + request.resource.data.receiver && request.resource.data.state=='pending' &&
+     get(/databases/$(database)/documents/etvProfiles/$(request.resource.data.receiver)).data.access in ['public','members'] &&
+     !exists(/databases/$(database)/documents/etvLinks/$(request.resource.data.receiver + ':' + request.auth.uid));
+   allow update: if member() && me(resource.data.receiver) && resource.data.state=='pending' &&
+    exists(/databases/$(database)/documents/etvProfiles/$(resource.data.sender)) &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) && request.resource.data.state=='friends';
+  }
+  match /etvPosts/{post} {
+   function own() {return me(resource.data.author);}
+   function valid(d) {
+    return d.keys().hasOnly(['author','work','text','at','parent']) && me(d.author) && validKey(d.work) &&
+      d.at==request.time && d.text is string && d.text.size()<=1500 && d.text.matches('(?s).*\\S.*') && d.parent is string &&
+      ((d.parent=='' && post==d.work+':'+d.author) ||
+       (d.parent!='' && post==d.parent+':'+d.author && d.text.size()<=500 && reviewFor(d.parent,d.work)));
+   }
+   allow get: if member();
+   allow list: if discussionRead();
+   allow create: if member() && valid(request.resource.data);
+   allow update: if member() && own() && valid(request.resource.data) &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','at']) &&
+    request.time>=resource.data.at+duration.value(2,'s');
+   allow delete: if own();
+  }
+  match /etvLikes/{like} {
+   allow get: if member();
+   allow list: if discussionRead();
+   allow create: if member() && request.resource.data.keys().hasOnly(['author','post','work']) && me(request.resource.data.author) &&
+    like==request.resource.data.post+':'+request.auth.uid &&
+    reviewFor(request.resource.data.post, request.resource.data.work);
+   allow delete: if me(resource.data.author);
+  }
+ }
+}

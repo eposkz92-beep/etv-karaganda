@@ -1,0 +1,345 @@
+import {initializeApp} from 'firebase/app'
+import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged,connectAuthEmulator,browserSessionPersistence,setPersistence,deleteUser} from 'firebase/auth'
+import {getFirestore,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch} from 'firebase/firestore'
+
+const ui=$('memberUI'),dialogEl=$('detail'),link=$('profileLink')
+const faces=['🎬','🎞️','🍿','🎭','📚','🎥','🌙','🎧']
+const access={public:'Все посетители',members:'Только участники',friends:'Только друзья',private:'Только я'}
+const tabs={mine:'Мой зал',library:'Мои списки',discover:'Для меня',people:'Участники',friends:'Друзья',top:'Рейтинг',settings:'Настройки'}
+const labels={views:'Просмотрено и прочитано',wish:'В планах',favorite:'Избранное',score:'Оценено',visits:'Посещения'}
+let auth,db,user,profile,people=[],links=[],visits=new Set(),current='mine',list='views',filter='',mode='login',ready=false,busy=false,active=-1,epoch=0,opened=false
+const names=new Map(),works=new Map(),eventKeys=new Map(),keys=new Map()
+const D=(path)=>doc(db,path),P=(id=user.uid)=>D('etvProfiles/'+id),profilePath=()=> 'etvProfiles/'+user.uid
+const num=n=>n.toLocaleString('ru',{maximumFractionDigits:1})
+const loading='<p role="status">Загрузка…</p>'
+const action=(id,label,v='',cls='')=>'<button type="button" class="mcBtn '+cls+'" data-cmd="'+id+'" data-v="'+esc(v)+'">'+label+'</button>'
+const optionsFor=(map,selected)=>Object.entries(map).map(([v,label])=>'<option value="'+esc(v)+'" '+(v===String(selected)?'selected':'')+'>'+esc(label)+'</option>').join('')
+const chip=(n,s)=>'<div><strong>'+esc(n)+'</strong><span>'+s+'</span></div>'
+const txt=(t)=>'<p class="hint">'+t+'</p>'
+const openProfile=()=>{dialogEl.close();if(!auth&&link.href.startsWith('https://kinoclub-etv.web.app/'))location.assign(link.href);else navigate('profile')}
+const readList=async(path,...constraints)=>(await getDocs(query(collection(db,path),...constraints))).docs.map(d=>({...d.data(),uid:d.id}))
+const ownList=path=>readList(path,where('author','==',user.uid))
+function warn(message){
+ const root=dialogEl.open?dialogEl:ui
+ let box=root.querySelector('.mcMessage')
+ if(!box){box=document.createElement('p');box.className='mcMessage';box.role='alert';root.prepend(box)}
+ box.textContent=message;box.scrollIntoView({block:'nearest'})
+}
+function failure(e){if(DEMO)console.error("ERROR",e.message,e.stack?.slice(0,260));
+ const messages={'auth/user-disabled':'Доступ к аккаунту отключён.','auth/invalid-email':'Проверьте адрес почты.','auth/too-many-requests':'Слишком много попыток. Повторите позднее.','auth/network-request-failed':'Не удалось связаться с Firebase. Проверьте подключение.','auth/popup-closed-by-user':'Окно входа закрыто.','auth/popup-blocked':'Разрешите всплывающие окна для входа через Google.','auth/unauthorized-domain':'Адрес сайта ещё не подключён к авторизации.','auth/operation-not-allowed':'Этот способ входа ещё не включён в Firebase.','auth/configuration-not-found':'Авторизация ещё не подключена.','auth/requires-recent-login':'Выйдите и войдите заново, затем повторите.','permission-denied':'Недостаточно прав. Проверьте подтверждение почты и повторите позднее.','auth/weak-password':'Выберите более длинный пароль.'}
+ warn(messages[e?.code]||(e?.code?.startsWith('auth/')?'Не удалось войти. Проверьте данные или восстановите пароль.':'Не удалось сохранить или загрузить данные. Повторите попытку.'))
+}
+async function digest(value){
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
+ return 'w'+Array.from(bytes.slice(0,12),x=>x.toString(16).padStart(2,'0')).join('')
+}
+async function indexArchive(){
+ await Promise.all(films.map(async f=>{
+  let key=String(f.key)
+  if(!f.year&&!f.id)key=[f.club,f.title,f.dir,f.date].join('|')
+  const [k,e]=await Promise.all([digest(key),digest(f.date+'|'+f.club+'|'+key)])
+  keys.set(f.idx,k);eventKeys.set(f.idx,e)
+ }))
+ for(const f of films)works.set(keys.get(f.idx),f)
+}
+async function init(){
+ await indexArchive()
+ if(!DEMO&&location.hostname!=='kinoclub-etv.web.app'){link.href='https://kinoclub-etv.web.app/#profile';ui.innerHTML='<h1>Кабинет</h1><a class="btn" href="'+link.href+'">Войти на основном сайте</a>';return}
+ const cfg=DEMO?{apiKey:'demo-key',projectId:'demo-kinoclub',appId:'demo',authDomain:'localhost'}:{...await (await fetch('/__/firebase/init.json')).json(),appId:'1:959394594848:web:257cd8b8a53a6d67917c45'}
+ const app=initializeApp(cfg)
+ auth=getAuth(app);db=getFirestore(app);auth.languageCode='ru'
+ if(DEMO){connectAuthEmulator(auth,'http://127.0.0.1:9197',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8197)}
+ await setPersistence(auth,browserSessionPersistence)
+ onAuthStateChanged(auth,account=>session(account).catch(loadError))
+}
+function loadError(e){
+ ui.innerHTML='<h2>Не удалось открыть кабинет</h2>'+action('retry','Повторить')+action('logout','Выйти')
+ failure(e)
+}
+async function session(account){
+ const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';opened=false
+ ui.innerHTML=loading;link.textContent=user?'Кабинет':'Войти'
+ if(dialogEl.open)dialogEl.close()
+ if(user?.emailVerified){
+  const d=await getDoc(P())
+  if(seq!==epoch)return
+  profile=d.exists()?d.data():null
+  if(profile){
+   const rows=await readList(profilePath()+'/visits')
+   if(seq!==epoch)return
+   visits=new Set(rows.map(x=>x.uid))
+  }
+ }
+ ready=true;page()
+}
+function authForm(){
+ const reg=mode==='new',reset=mode==='reset'
+ return '<section class="authCard"><small>Киноклуб eTV · Караганда</small><h1>'+(reg?'Регистрация':reset?'Новый пароль':'Личный кабинет')+'</h1>'+txt(reset?'Укажите адрес, на который отправить ссылку.':'Оценивайте фильмы и книги, отмечайте встречи и собирайте свою коллекцию.')+
+ (!reset?action('google','<b>G</b> Продолжить с Google','','googleBtn')+'<div class="divider">или по почте</div>':'')+
+ '<form data-form="auth"><label>Электронная почта<input type="email" required name="email" autocomplete="email" placeholder="name@example.com"></label>'+
+ (reset?'':'<label>Пароль<input type="password" name="password" required autocomplete="'+(reg?'new':'current')+'-password" '+(reg?'minlength="12" placeholder="Не менее 12 символов"':'')+'></label>')+
+ '<button class="btn">'+(reg?'Зарегистрироваться':reset?'Получить ссылку':'Войти')+'</button></form><div class="mcRow">'+action('mode',reg||reset?'Ко входу':'Создать аккаунт',reg||reset?'login':'new','textBtn')+(!reg&&!reset?action('mode','Забыли пароль?','reset','textBtn'):'')+'</div>'+
+ txt('Почта используется для входа и восстановления доступа. Публичный профиль создаётся отдельно. Сеанс действует в этой вкладке.')+action('community','Открытые профили','','textBtn')+'</section>'
+}
+function editor(){
+ const p=profile||{nick:'',access:'public',avatar:0}
+ return '<section class="authCard"><h2>'+(profile?'Мой профиль':'Создайте профиль')+'</h2><form data-form="profile"><label>Псевдоним<input name="nick" required minlength="2" maxlength="32" value="'+esc(p.nick)+'" placeholder="Например, Киноман" autocomplete="off"></label><div class="faces">'+faces.map((x,i)=>'<label><input type="radio" name="avatar" value="'+i+'" '+(i===p.avatar?'checked':'')+'><span>'+x+'</span></label>').join('')+'</div><label>Кто видит профиль и списки<select name="access">'+optionsFor(access,p.access)+'</select></label>'+
+ txt('По умолчанию всем видны псевдоним, аватар, ваши оценки, списки и число просмотров. Почта и посещения доступны только вам. Отзывы, комментарии и лайки видны участникам при любой настройке. Не указывайте в них личные данные.')+
+ '<button class="btn">Сохранить профиль</button></form><div class="mcRow">'+action('logout','Выйти')+action('export','Скачать данные')+action('erase','Удалить аккаунт','','danger')+'</div>'+txt('Данные аккаунта хранятся в Firebase до удаления. Для удаления потребуется недавний вход. Открытые данные могут быть скопированы другими людьми. После закрытия профиля новая видимость применяется при следующей загрузке другими участниками.')+'</section>'
+}
+function page(){
+ if(!ready||!auth)return;person=null
+ if(!user){ui.innerHTML=authForm();return}
+ if(!user.emailVerified){ui.innerHTML='<section class="authCard"><h2>Подтвердите почту</h2>'+txt('Откройте ссылку в письме, затем вернитесь в эту вкладку.')+action('verified','Я подтвердил почту','','on')+action('resend','Повторить отправку')+action('logout','Выйти')+action('erase','Отменить регистрацию','','danger')+'</section>';return}
+ if(!profile){ui.innerHTML=editor();return}
+ ui.innerHTML='<div class="who"><span>'+faces[profile.avatar]+'</span><div><small>'+esc(access[profile.access])+'</small><h1>'+esc(profile.nick)+'</h1></div>'+action('logout','Выйти')+'</div><div class="mcRow tabs">'+Object.entries(tabs).map(([k,v])=>action('tab',v,k,current===k?'on':'')).join('')+'</div><div id="personal"></div>'
+ const panel=$('personal')
+ if(current==='settings')panel.innerHTML=editor()
+ else if(current==='mine')panel.innerHTML=overview(profile,true)
+ else if(current==='library')library()
+ else{panel.innerHTML=loading;social(panel,current).catch(failure)}
+}
+function shelf(p){return Object.entries(p.shelf).filter(([k])=>works.has(k)).map(([k,m])=>({...m,k,f:works.get(k)}))}
+function grid(rows){return rows.length?'<div class="grid">'+rows.map(({f,score},i)=>'<div>'+card(f,i,1,true)+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')+'</div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')}
+function most(arr){const counter=new Map();for(const x of arr.filter(Boolean))counter.set(x,(counter.get(x)||0)+1);return [...counter].sort((a,b)=>b[1]-a[1])[0]?.[0]||'—'}
+function overview(p,self){
+ const all=shelf(p),seen=all.filter(x=>x.views),scored=all.filter(x=>x.score).sort((a,b)=>b.score-a.score),watched=seen.filter(x=>!x.f.book)
+ const withTime=watched.filter(x=>x.f.min),hours=withTime.reduce((n,x)=>n+x.f.min*x.views,0)/60
+ const stats=[chip(seen.length,'Произведений'),chip(scored.length,'Оценок'),chip(scored.length?num(scored.reduce((n,x)=>n+x.score,0)/2/scored.length):'—','Средняя из 5'),chip(num(hours),'Часов кино'),chip(seen.length-watched.length,'Прочитано'),chip(all.filter(x=>x.wish).length,'В планах')]
+ if(self)stats.push(chip(new Set(films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>f.date)).size,'Дней в клубе'))
+ const goals=[['Первый кадр',watched.length,1],['Киноман',watched.length,100],['Легенда клуба',watched.length,500],['Критик',scored.length,100],['Книголюб',seen.length-watched.length,25],['Кинопутешественник',new Set(watched.flatMap(x=>x.f.countries)).size,30],['Выживший',watched.filter(x=>x.f.club==='Хоррор-клуб').length,30]]
+ return '<div class="numbers">'+stats.join('')+'</div>'+txt('Время рассчитано по известной длительности с учётом повторов. Произведений с хронометражем: '+withTime.length+'.')+
+ '<div class="mcRow">'+(self?'<a href="#films" class="btn">В каталог</a>':'')+action('list','Избранное','favorite')+action('list','В планах','wish')+action('list','Просмотрено и прочитано','views')+'</div>'+
+ '<h2>Вкусы</h2>'+txt('Чаще всего в коллекции · '+esc(most(watched.flatMap(x=>x.f.genres)))+' · '+esc(most(watched.map(x=>x.f.dir))))+
+ '<div class="breakdown">'+uniq(films.map(f=>f.club)).map(c=>{const total=new Set(films.filter(f=>f.club===c).map(f=>keys.get(f.idx))),count=seen.filter(x=>total.has(x.k)).length;return '<div>'+esc(c)+' · '+count+' / '+total.size+'<progress max="'+total.size+'" value="'+count+'"></progress></div>'}).join('')+'</div>'+
+ '<h2>Достижения</h2><div class="badges">'+goals.map(([label,v,goal])=>'<span class="'+(v>=goal?'earned':'')+'">'+(v>=goal?'★ ':'')+label+' · '+Math.min(goal,v)+'/'+goal+'</span>').join('')+'</div><h2>Высшие оценки</h2>'+grid(scored.slice(0,10))
+}
+function library(){
+ const box=$('personal')
+ box.innerHTML='<div class="mcRow">'+Object.entries(labels).map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(uniq(films.map(x=>x.club)).map(x=>[x,x])),filter)+'</select></div>'
+ const data=list==='visits'?films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>({f})):shelf(profile).filter(x=>x[list])
+ const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
+ box.innerHTML+=list==='visits'&&rows.length?rows.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date),x.f.idx,'visitItem')).join(''):grid(rows)
+ $('inClub').onchange=e=>{filter=e.target.value;library()}
+}
+
+async function loadPeople(){
+ const seq=epoch,uid=user?.uid
+ const [all,to,from]=await Promise.all([readList('etvProfiles',profile?where('access','in',['public','members']):where('access','==','public'),limit(100)),...(profile?['sender','receiver'].map(field=>readList('etvLinks',where(field,'==',uid))):[[],[]])])
+ const allLinks=[...to,...from].map(l=>({...l,other:l.sender===uid?l.receiver:l.sender}))
+ await Promise.all(allLinks.filter(l=>l.state==='friends'&&!all.some(p=>p.uid===l.other)).slice(0,100).map(async l=>{
+  try{const snap=await getDoc(P(l.other));if(snap.exists())all.push({...snap.data(),uid:snap.id})}catch{}
+ }))
+ if(seq!==epoch)return
+ links=allLinks;people=all;names.clear()
+ for(const p of people)names.set(p.uid,p.nick)
+ if(profile)names.set(uid,profile.nick)
+ opened=true
+}
+function match(p){
+ const common=shelf(p).filter(x=>x.score&&profile?.shelf[x.k]?.score)
+ if(!common.length)return 'Нет общих оценок'
+ const distance=common.reduce((n,x)=>n+Math.abs(x.score-profile.shelf[x.k].score),0)
+ return Math.round(100*(1-distance/(9*common.length)))+'% совпадения · общих оценок: '+common.length
+}
+function relation(id){
+ if(!profile||id===user.uid)return ''
+ const r=links.find(x=>x.other===id)
+ if(!r)return action('invite','Добавить в друзья',id)
+ return (r.state==='pending'&&r.receiver===user.uid?action('accept','Принять',r.uid,'on'):'')+action('unlink',r.state==='friends'?'Удалить из друзей':r.sender===user.uid?'Отменить заявку':'Отклонить',r.uid)
+}
+function personRow(id){
+ const p=people.find(x=>x.uid===id)
+ return '<div class="person"><div>'+(p?action('person',faces[p.avatar]+' '+esc(p.nick),id,'textBtn'):'Закрытый профиль')+(p&&profile?txt(match(p)):'')+'</div><div class="mcRow">'+relation(id)+'</div></div>'
+}
+function clubScores(){
+ const table=new Map()
+ for(const p of people.filter(x=>['public','members'].includes(x.access)))for(const x of shelf(p))if(x.score){
+  let v=table.get(x.k)||{f:x.f,sum:0,n:0};v.sum+=x.score/2;v.n++;table.set(x.k,v)
+ }
+ return [...table].map(([k,v])=>({...v,k,average:v.sum/v.n})).sort((a,b)=>b.average-a.average||b.n-a.n)
+}
+function suggestions(){
+ const mine=shelf(profile),liked=mine.filter(x=>x.favorite||x.score>=8)
+ const points=new Map()
+ function add(k,n){points.set(k,(points.get(k)||0)+n)}
+ for(const [k,f] of works){
+  for(const row of liked){
+   if(row.f.dir&&row.f.dir===f.dir)add(k,4)
+   add(k,f.genres.filter(g=>row.f.genres.includes(g)).length)
+  }
+ }
+ for(const p of people.filter(p=>p.uid!==user.uid)){
+  const items=shelf(p)
+  const similar=items.filter(x=>x.score>=8&&profile.shelf[x.k]?.score>=8).length
+  if(similar)for(const x of items)if(x.score>=8)add(x.k,similar*3)
+ }
+ return [...points].filter(([k,n])=>n>0&&!profile.shelf[k]?.views&&!profile.shelf[k]?.score).sort((a,b)=>b[1]-a[1]).slice(0,18).map(([k])=>({f:works.get(k)}))
+}
+async function social(panel,which){
+ await loadPeople()
+ if(!panel.isConnected)return
+ if(which==='top'){
+  const scores=clubScores()
+  panel.innerHTML='<h2>Рейтинг клуба</h2>'+txt('Учитываются оценки открытых профилей и профилей для участников в текущей выборке до 100 человек. Один голос от участника на произведение.')+(scores.length?scores.map(x=>action('work','★ '+num(x.average)+' · '+esc(x.f.title)+' · голосов: '+x.n,x.f.idx,'visitItem')).join(''):txt('Оценок пока нет.'))
+ }else if(which==='discover'){
+  const rec=suggestions()
+  panel.innerHTML='<h2>Вам может понравиться</h2>'+txt('По жанрам, авторам и общим высоким оценкам с другими участниками. Подборка только из архива клуба.')+(rec.length?grid(rec):txt('Добавьте произведение в избранное или поставьте ему хотя бы четыре звезды.'))
+ }else{
+  const ids=which==='friends'?links.map(x=>x.other):people.map(x=>x.uid).filter(x=>x!==user?.uid)
+  panel.innerHTML='<h2>'+(which==='friends'?'Друзья и заявки':'Участники')+'</h2>'+(!profile?action('mode','Ко входу','login'):'')+(ids.length?uniq(ids).map(personRow).join(''):txt('Здесь пока никого нет.'))
+ }
+}
+let person=null
+function displayPerson(id,field){
+ person=people.find(x=>x.uid===id);if(!person)return
+ const box=$('personal')
+ box.innerHTML=action('back','Вернуться')+'<h2>'+faces[person.avatar]+' '+esc(person.nick)+'</h2>'+(profile?txt(match(person)):'')+'<div class="mcRow">'+relation(id)+'</div>'+(field?'<h2>'+labels[field]+'</h2>'+grid(shelf(person).filter(x=>x[field])):overview(person,false))
+ box.scrollIntoView({block:'start'})
+}
+function postPerson(id){return esc(names.get(id)||'Участник клуба')}
+async function discussion(k){
+ const box=$('thread');if(!box)return
+ const [posts,likes]=await Promise.all(['etvPosts','etvLikes'].map(c=>readList(c,where('work','==',k),limit(150))))
+ if(!box.isConnected||!profile)return
+ const reviews=posts.filter(d=>!d.parent).sort((a,b)=>b.at.seconds-a.at.seconds)
+ const mine=reviews.find(x=>x.author===user.uid)
+ function form(parent,text=''){
+  return '<form data-form="post" data-parent="'+esc(parent)+'"><textarea aria-label="'+(parent?'Комментарий':'Отзыв')+'" placeholder="'+(parent?'Ваш комментарий':'Что запомнилось?')+'" maxlength="'+(parent?500:1500)+'" required>'+esc(text)+'</textarea><button class="mcBtn on">'+(text?'Изменить':parent?'Ответить':'Опубликовать')+'</button></form>'
+ }
+ function line(p){return '<div class="post"><b>'+postPerson(p.author)+'</b><p>'+esc(p.text)+'</p>'+(p.author===user.uid?action('removePost','Удалить',p.uid,'textBtn'):'')+'</div>'}
+ box.innerHTML='<h3>Отзывы участников</h3>'+txt('Отзывы, комментарии и лайки видят все участники. Один отзыв на произведение и один редактируемый ответ на отзыв.')+form('',mine?.text)+reviews.map(r=>{
+  const count=likes.filter(v=>v.post===r.uid),liked=count.some(x=>x.author===user.uid),comments=posts.filter(p=>p.parent===r.uid)
+  return '<article>'+line(r)+action(liked?'unlike':'like','♥ '+count.length,r.uid,liked?'on':'')+'<details><summary>Комментарии · '+comments.length+'</summary>'+comments.map(line).join('')+form(r.uid,comments.find(p=>p.author===user.uid)?.text)+'</details></article>'
+ }).join('')
+}
+function item(i){
+ active=i
+ const f=films[i],k=keys.get(i)
+ dialogEl.querySelector('#actions')?.remove()
+ const root=document.createElement('section');root.id='actions'
+ dialogEl.append(root)
+ if(!profile||!k){root.innerHTML=action('auth',user?'Завершить настройку профиля':'Войти, чтобы оценить и сохранить','','on');return}
+ const m=profile.shelf[k]||{score:0,wish:false,views:0,favorite:false}
+ const star=Array.from({length:10},(_,i)=>'<button type="button" class="half '+(i<m.score?'gold':'')+'" title="'+num((i+1)/2)+' из 5" aria-label="'+num((i+1)/2)+' из 5" aria-pressed="'+(m.score===i+1)+'" data-cmd="rate" data-v="'+(i+1)+'"><span aria-hidden="true">★</span></button>').join('')
+ const eventsForWork=films.filter(x=>keys.get(x.idx)===k)
+ root.innerHTML='<h3>Моя оценка</h3><div class="mcRow"><div class="starBar">'+star+'</div><b>'+(m.score?num(m.score/2)+' / 5':'Без оценки')+'</b>'+(m.score?action('rate','Сбросить',0,'textBtn'):'')+'</div><div id="clubScore"></div><div class="mcRow">'+
+  action('toggle',f.book?'Прочитано':'Просмотрено','views',m.views?'on':'')+action('toggle','♥ Избранное','favorite',m.favorite?'on':'')+action('toggle',f.book?'Хочу прочитать':'Хочу посмотреть','wish',m.wish?'on':'')+'</div>'+
+  (m.views?'<div class="mcRow">'+action('repeat','−',-1)+'<span>'+(f.book?'Прочтений':'Просмотров')+' · '+m.views+'</span>'+action('repeat','+',1)+'</div>':'')+
+  '<h3>Я был на встрече</h3>'+txt('Эти отметки видите только вы.')+'<div class="mcRow">'+eventsForWork.map(x=>action('visit',(visits.has(eventKeys.get(x.idx))?'✓ ':'')+dateText(x.date),x.idx,visits.has(eventKeys.get(x.idx))?'on':'')).join('')+'</div><section id="thread">'+loading+'</section>'
+ ;(async()=>{if(!opened)await loadPeople();if(!root.isConnected)return
+  const avg=clubScores().find(x=>x.k===k);$('clubScore').innerHTML=avg?txt('Клуб · ★ '+num(avg.average)+' из 5 · голосов: '+avg.n):''
+  await discussion(k)
+ })().catch(failure)
+}
+async function change(cmd,v){
+ const k=keys.get(active)
+ if(cmd==='visit'){
+  const e=eventKeys.get(+v),ref=D(profilePath()+'/visits/'+e)
+  if(visits.has(e)){await deleteDoc(ref);visits.delete(e)}else{await setDoc(ref,{when:serverTimestamp()});visits.add(e)}
+ }else{
+  const m={score:0,views:0,wish:false,favorite:false,...profile.shelf[k]}
+  if(cmd==='rate')m.score=Number(v)
+  if(cmd==='toggle'){if(v==='views')m.views=m.views?0:1;else m[v]=!m[v]}
+  if(cmd==='repeat')m.views=Math.max(0,Math.min(999,m.views+Number(v)))
+  const keep=Object.values(m).some(Boolean)
+  await updateDoc(P(),{['shelf.'+k]:keep?m:deleteField(),last:k,changed:serverTimestamp()})
+  if(keep)profile.shelf[k]=m;else delete profile.shelf[k]
+  const mine=people.find(p=>p.uid===user.uid);if(mine)mine.shelf=profile.shelf
+ }
+ if(dialogEl.open&&keys.get(active)===k)item(active)
+ if(location.hash==='#profile'&&!person)page()
+}
+
+async function accountData(){
+ const peopleRefs=['sender','receiver'].map(k=>readList('etvLinks',where(k,'==',user.uid)))
+ const [posts,likes,myVisits,outgoing,incoming]=await Promise.all([ownList('etvPosts'),ownList('etvLikes'),readList(profilePath()+'/visits'),...peopleRefs])
+ return {profile,posts,likes,visits:myVisits,links:[...outgoing,...incoming]}
+}
+async function manage(cmd){
+ if(cmd==='erase'){
+  if(!confirm('Удалить профиль, оценки, посещения, заявки, отзывы, лайки и аккаунт? Это действие нельзя отменить.'))return
+  const token=await user.getIdTokenResult()
+  if(Date.now()-Date.parse(token.authTime)>180000)return warn('Для удаления выйдите и войдите ещё раз.')
+ }
+ if(!user.emailVerified){if(cmd==='erase')await deleteUser(user);return}
+ const d=await accountData()
+ if(cmd==='export'){
+  const data={...d,titles:shelf(profile||{shelf:{}}).map(x=>[x.k,x.f.title]),meetings:films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>[f.date,f.title])}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+  const anchor=document.createElement('a');anchor.href=url;anchor.download='etv-profile.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),4000);return
+ }
+ const refs=[...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),P()]
+ for(let i=0;i<refs.length;i+=200){const batch=writeBatch(db);refs.slice(i,i+200).forEach(ref=>batch.delete(ref));await batch.commit()}
+ profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
+}
+async function command(cmd,v){
+ if(cmd==='auth'){openProfile();return}
+ if(cmd==='retry'){await session(auth.currentUser).catch(loadError);return}
+ if(cmd==='mode'){mode=v;person=null;page();return}
+ if(cmd==='logout'){mode='login';person=null;await signOut(auth);return}
+ if(cmd==='google'){await signInWithPopup(auth,new GoogleAuthProvider());return}
+ if(cmd==='verified'){await user.reload();await user.getIdToken(true);await session(user);if(!user.emailVerified)warn('Подтверждение пока не получено.');return}
+ if(cmd==='resend'){await sendEmailVerification(user);warn('Проверочное письмо отправлено.');return}
+ if(cmd==='community'){ui.innerHTML='<section id="personal"></section>';await social($('personal'),'people');return}
+ if(cmd==='person'){displayPerson(v);return}
+ if(cmd==='back'){person=null;return profile?page():command('community')}
+ if(cmd==='list'&&person){displayPerson(person.uid,v);return}
+ if(user&&(cmd==='erase'||cmd==='export'))return manage(cmd)
+ if(!profile)return
+ if(cmd==='tab'||cmd==='list'){person=null;current=cmd==='tab'?v:'library';if(cmd==='list')list=v;filter='';page();return}
+ if(cmd==='work'){details(+v);return}
+ if(cmd==='invite'||cmd==='accept'||cmd==='unlink'){
+  if(cmd==='invite')await setDoc(D('etvLinks/'+user.uid+':'+v),{sender:user.uid,receiver:v,state:'pending'})
+  if(cmd==='accept')await updateDoc(D('etvLinks/'+v),{state:'friends'})
+  if(cmd==='unlink')await deleteDoc(D('etvLinks/'+v))
+  person=null;current='friends';page();return
+ }
+ if(['toggle','visit','repeat','rate'].includes(cmd))return change(cmd,v)
+
+ if(cmd==='removePost'||cmd==='like'||cmd==='unlike'){
+  const k=keys.get(active)
+  if(cmd==='removePost'){if(!confirm('Удалить публикацию? Ответы и лайки других участников остаются у их авторов и могут снова появиться при повторной публикации.'))return;await deleteDoc(D('etvPosts/'+v))}
+  else{
+   const ref=D('etvLikes/'+v+':'+user.uid)
+   if(cmd==='unlike')await deleteDoc(ref);else await setDoc(ref,{post:v,author:user.uid,work:k})
+  }
+  await discussion(k)
+ }
+}
+async function submit(form){
+ const d=Object.fromEntries(new FormData(form));const kind=form.dataset.form
+ if(kind==='auth'){
+  if(mode==='reset'){await sendPasswordResetEmail(auth,d.email.trim());warn('Если адрес зарегистрирован, на него придёт письмо.');return}
+  if(mode==='new'){const cred=await createUserWithEmailAndPassword(auth,d.email.trim(),d.password);await sendEmailVerification(cred.user);return}
+  await signInWithEmailAndPassword(auth,d.email.trim(),d.password);return
+ }
+ if(kind==='profile'){
+  const nick=d.nick.trim()
+  if(!/^[a-zA-Zа-яА-ЯёЁӘәҒғҚқҢңӨөҰұҮүҺһІі0-9 _.-]{2,32}$/.test(nick))return warn('Псевдоним от 2 до 32 символов. Подойдут буквы, цифры, пробел, точка, дефис и подчёркивание.')
+  const config={nick,access:d.access,avatar:Number(d.avatar),changed:serverTimestamp()}
+  if(profile)await updateDoc(P(),config);else await setDoc(P(),{...config,last:'',shelf:{}})
+  current='mine';person=null;await session(user);return
+ }
+ if(kind==='post'){
+  const k=keys.get(active),parent=form.dataset.parent,post=(parent||k)+':'+user.uid,text=form.querySelector('textarea').value.trim()
+  if(!text)return warn('Введите текст.')
+  await setDoc(D('etvPosts/'+post),{parent,author:user.uid,at:serverTimestamp(),text,work:k})
+  if(form.isConnected)await discussion(k)
+ }
+}
+async function run(el,fn){
+ if(busy)return
+ busy=true;if(el)el.disabled=true
+ try{await fn()}catch(e){failure(e)}finally{busy=false;if(el)el.disabled=false}
+}
+document.addEventListener('click',e=>{
+ const target=e.target.closest('[data-cmd]')
+ if(target)run(target,()=>command(target.dataset.cmd,target.dataset.v))
+})
+document.addEventListener('submit',e=>{
+ if(!e.target.matches('[data-form]'))return
+ e.preventDefault();run(e.submitter,()=>submit(e.target))
+})
+window.etvAccount={page,item}
+init().catch(()=>{ui.innerHTML='<h2>Кабинет временно недоступен</h2>'+txt('Проверьте подключение и обновите страницу. Каталог доступен без входа.')})

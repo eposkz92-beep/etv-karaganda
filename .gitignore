@@ -2,3 +2,7 @@
 firebase-debug*.log
 .env*
 
+node_modules/
+*.log
+.runtimeconfig.json
+members.demo.js

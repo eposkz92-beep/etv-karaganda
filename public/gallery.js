@@ -12,7 +12,11 @@ function summary(list){
  return plural(list.length,['альбом','альбома','альбомов'])+' · '+plural(list.reduce((sum,a)=>sum+a.pics.length,0),['снимок','снимка','снимков']);
 }
 function albumCard(a,wide=false){
- return '<button class="album" data-album="'+a.id+'" aria-label="'+esc(a.title)+', '+albumDate(a)+'"><span class="frame"><img loading="lazy" decoding="async" alt="" src="gallery/'+a.cover+'-cover.webp">'+(wide===true&&a.pics.length>=3?(a.id==='n1'?['n1-5','n1-6']:a.pics.filter(k=>k!==a.cover).slice(-2)).map(k=>'<img loading="lazy" decoding="async" alt="" src="gallery/'+k+'.webp">').join(''):'')+'<span class="qty">'+a.pics.length+' фото</span></span><time datetime="'+a.date+'">'+albumDate(a)+'</time><strong>'+esc(a.title)+'</strong></button>';
+ const links=a.vk.map((url,i)=>{
+  const label='Альбом ВК'+(a.vk.length>1?' '+(i+1):'');
+  return '<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" aria-label="'+label+' · '+esc(a.title)+' · '+albumDate(a)+'">'+label+'</a>';
+ }).join('');
+ return '<article class="album"><span class="frame"><img loading="lazy" decoding="async" alt="" src="gallery/'+a.cover+'-cover.webp">'+(wide===true&&a.pics.length>=3?(a.id==='n1'?['n1-5','n1-6']:a.pics.filter(k=>k!==a.cover).slice(-2)).map(k=>'<img loading="lazy" decoding="async" alt="" src="gallery/'+k+'.webp">').join(''):'')+'<span class="qty">'+a.pics.length+' фото</span></span><time datetime="'+a.date+'">'+albumDate(a)+'</time><div class="albumFooter"><button class="albumOpen" data-album="'+a.id+'" aria-label="'+esc(a.title)+', '+albumDate(a)+'"><strong>'+esc(a.title)+'</strong></button><div class="albumLinks">'+links+'</div></div></article>';
 }
 function showArchive(){
  const year=$('timelineYear').value,query=clean($('albumSearch').value);
@@ -47,7 +51,8 @@ function openAlbum(id){
  picture(0);viewer.showModal();document.body.style.overflow='hidden';
 }
 document.addEventListener('click',event=>{
- const target=event.target.closest('[data-album]');if(target)openAlbum(target.dataset.album)
+ if(event.target.closest('a'))return;
+ const target=event.target.closest('.album')?.querySelector('[data-album]');if(target)openAlbum(target.dataset.album)
 });
 viewer.onclose=()=>{document.body.style.overflow='';$('photoStage').replaceChildren()};
 viewer.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();picture(frameNo+(e.key==='ArrowRight'?1:-1))}};

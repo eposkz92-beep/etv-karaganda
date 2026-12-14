@@ -15,6 +15,9 @@ const photoAlbums = [
    "n1-6",
    "n1-7",
    "n1-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_309705590"
   ]
  },
  {
@@ -33,6 +36,9 @@ const photoAlbums = [
    "n2-7",
    "n2-8",
    "n2-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_309705281"
   ]
  },
  {
@@ -47,6 +53,9 @@ const photoAlbums = [
    "n5-2",
    "n5-3",
    "n5-5"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_301821047"
   ]
  },
  {
@@ -63,6 +72,9 @@ const photoAlbums = [
    "n8-6",
    "n8-8",
    "n8-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_300921446"
   ]
  },
  {
@@ -81,6 +93,9 @@ const photoAlbums = [
    "n9-6",
    "n9-8",
    "n9-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_293204851"
   ]
  },
  {
@@ -99,6 +114,9 @@ const photoAlbums = [
    "n10-7",
    "n10-8",
    "n10-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_291985216"
   ]
  },
  {
@@ -117,6 +135,9 @@ const photoAlbums = [
    "n11-7",
    "n11-8",
    "n11-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_291646468"
   ]
  },
  {
@@ -135,6 +156,9 @@ const photoAlbums = [
    "n12-7",
    "n12-8",
    "n12-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_290736671"
   ]
  },
  {
@@ -152,6 +176,9 @@ const photoAlbums = [
    "n13-7",
    "n13-8",
    "n13-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_290338656"
   ]
  },
  {
@@ -180,6 +207,10 @@ const photoAlbums = [
    "n4-7",
    "n4-8",
    "n4-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_288006934",
+   "https://vk.ru/album-49739201_304873535"
   ]
  },
  {
@@ -198,6 +229,9 @@ const photoAlbums = [
    "n18-7",
    "n18-8",
    "n18-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_283089151"
   ]
  },
  {
@@ -216,6 +250,9 @@ const photoAlbums = [
    "n19-7",
    "n19-8",
    "n19-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_282882514"
   ]
  },
  {
@@ -234,6 +271,9 @@ const photoAlbums = [
    "n20-6",
    "n20-7",
    "n20-8"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_282428782"
   ]
  },
  {
@@ -252,6 +292,9 @@ const photoAlbums = [
    "n22-7",
    "n22-8",
    "n22-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_281882968"
   ]
  },
  {
@@ -270,6 +313,9 @@ const photoAlbums = [
    "n23-7",
    "n23-8",
    "n23-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_278394787"
   ]
  },
  {
@@ -288,6 +334,9 @@ const photoAlbums = [
    "n24-6",
    "n24-8",
    "n24-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_277904097"
   ]
  },
  {
@@ -306,6 +355,9 @@ const photoAlbums = [
    "n25-7",
    "n25-8",
    "n25-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_277903526"
   ]
  },
  {
@@ -324,6 +376,9 @@ const photoAlbums = [
    "n26-7",
    "n26-8",
    "n26-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_275940585"
   ]
  },
  {
@@ -343,6 +398,9 @@ const photoAlbums = [
    "v0-8",
    "v0-10",
    "v0-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_272940935"
   ]
  },
  {
@@ -363,6 +421,9 @@ const photoAlbums = [
    "v1-9",
    "v1-10",
    "v1-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_272650720"
   ]
  },
  {
@@ -382,6 +443,9 @@ const photoAlbums = [
    "v2-8",
    "v2-9",
    "v2-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_271177760"
   ]
  },
  {
@@ -402,6 +466,9 @@ const photoAlbums = [
    "v3-9",
    "v3-10",
    "v3-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_270748454"
   ]
  },
  {
@@ -422,6 +489,9 @@ const photoAlbums = [
    "v4-9",
    "v4-10",
    "v4-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_269647681"
   ]
  },
  {
@@ -441,6 +511,9 @@ const photoAlbums = [
    "v5-9",
    "v5-10",
    "v5-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_268177526"
   ]
  },
  {
@@ -461,6 +534,9 @@ const photoAlbums = [
    "v6-9",
    "v6-10",
    "v6-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_263270588"
   ]
  },
  {
@@ -481,6 +557,9 @@ const photoAlbums = [
    "v7-9",
    "v7-10",
    "v7-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_261602866"
   ]
  },
  {
@@ -501,6 +580,9 @@ const photoAlbums = [
    "v8-9",
    "v8-10",
    "v8-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_261238966"
   ]
  },
  {
@@ -521,6 +603,9 @@ const photoAlbums = [
    "v9-9",
    "v9-10",
    "v9-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_260848569"
   ]
  },
  {
@@ -540,6 +625,9 @@ const photoAlbums = [
    "v10-9",
    "v10-10",
    "v10-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_259622735"
   ]
  },
  {
@@ -560,6 +648,9 @@ const photoAlbums = [
    "v11-9",
    "v11-10",
    "v11-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_257961984"
   ]
  },
  {
@@ -580,6 +671,9 @@ const photoAlbums = [
    "v12-9",
    "v12-10",
    "v12-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_255651504"
   ]
  },
  {
@@ -600,6 +694,9 @@ const photoAlbums = [
    "v13-9",
    "v13-10",
    "v13-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_254891080"
   ]
  },
  {
@@ -613,6 +710,9 @@ const photoAlbums = [
    "v14-1",
    "v14-3",
    "v14-4"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_253955915"
   ]
  },
  {
@@ -631,6 +731,9 @@ const photoAlbums = [
    "v15-8",
    "v15-9",
    "v15-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_252585816"
   ]
  },
  {
@@ -651,6 +754,9 @@ const photoAlbums = [
    "v17-9",
    "v17-10",
    "v17-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_252048993"
   ]
  },
  {
@@ -671,6 +777,9 @@ const photoAlbums = [
    "v18-9",
    "v18-10",
    "v18-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_250724985"
   ]
  },
  {
@@ -691,6 +800,9 @@ const photoAlbums = [
    "v16-9",
    "v16-10",
    "v16-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_252585729"
   ]
  },
  {
@@ -711,6 +823,9 @@ const photoAlbums = [
    "v20-9",
    "v20-10",
    "v20-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_241677020"
   ]
  },
  {
@@ -731,6 +846,9 @@ const photoAlbums = [
    "v21-9",
    "v21-10",
    "v21-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_241592818"
   ]
  },
  {
@@ -751,6 +869,9 @@ const photoAlbums = [
    "v30-9",
    "v30-10",
    "v30-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_184889807"
   ]
  },
  {
@@ -771,6 +892,9 @@ const photoAlbums = [
    "v22-9",
    "v22-10",
    "v22-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_240032885"
   ]
  },
  {
@@ -791,6 +915,9 @@ const photoAlbums = [
    "v23-9",
    "v23-10",
    "v23-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_239716943"
   ]
  },
  {
@@ -811,6 +938,9 @@ const photoAlbums = [
    "v24-9",
    "v24-10",
    "v24-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_236339005"
   ]
  },
  {
@@ -831,6 +961,9 @@ const photoAlbums = [
    "v25-9",
    "v25-10",
    "v25-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_226151639"
   ]
  },
  {
@@ -842,6 +975,9 @@ const photoAlbums = [
    "v26-0",
    "v26-1",
    "v26-2"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_215667938"
   ]
  },
  {
@@ -862,6 +998,9 @@ const photoAlbums = [
    "v27-9",
    "v27-10",
    "v27-11"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_209661551"
   ]
  },
  {
@@ -880,6 +1019,9 @@ const photoAlbums = [
    "v28-7",
    "v28-8",
    "v28-9"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_194785509"
   ]
  },
  {
@@ -889,6 +1031,9 @@ const photoAlbums = [
   "cover": "v29-1",
   "pics": [
    "v29-1"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_187929623"
   ]
  },
  {
@@ -898,6 +1043,9 @@ const photoAlbums = [
   "cover": "n0-1",
   "pics": [
    "n0-1"
+  ],
+  "vk": [
+   "https://vk.ru/album-49739201_0"
   ]
  }
 ];

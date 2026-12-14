@@ -32,6 +32,15 @@ try{
  await deny(getDocs(query(collection(g,'etvProfiles'),where('access','==','public'),limit(101))))
  await ok(getDocs(query(collection(g,'etvProfiles'),where('access','==','public'),limit(100))))
  await ok(getDocs(query(collection(a,'etvProfiles'),where('access','in',['public','members']),limit(100))))
+ const prefs=db=>doc(prof(db),'preferences','views')
+ await ok(setDoc(prefs(a),{catalog:'{}'}));await ok(getDoc(prefs(a)))
+ await ok(setDoc(prefs(a),{stats:'{}',library:'{}',photos:'{}'},{merge:true}))
+ for(const stranger of [b,g,u]){
+  await deny(getDoc(prefs(stranger)));await deny(setDoc(prefs(stranger),{catalog:'{}'}));await deny(deleteDoc(prefs(stranger)))
+ }
+ await deny(getDocs(collection(prof(a),'preferences')))
+ for(const bad of [{other:'{}'},{stats:42},{photos:'x'.repeat(8193)}])await deny(setDoc(prefs(a),bad))
+ await ok(deleteDoc(prefs(a)))
  const visit=db=>doc(prof(db),'visits',work)
  await ok(setDoc(visit(a),{when:now()}));await deny(getDoc(visit(b)));await deny(setDoc(visit(b),{when:now()}))
  await deny(deleteDoc(visit(b)));await deny(getDocs(collection(prof(g),'visits')))

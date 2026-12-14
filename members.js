@@ -1,6 +1,6 @@
 import {initializeApp} from 'firebase/app'
 import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged,connectAuthEmulator,browserSessionPersistence,setPersistence,deleteUser} from 'firebase/auth'
-import {getFirestore,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch} from 'firebase/firestore'
+import {getFirestore,onSnapshot,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch} from 'firebase/firestore'
 
 const ui=$('memberUI'),dialogEl=$('detail'),link=$('profileLink')
 const faces=['🎬','🎞️','🍿','🎭','📚','🎥','🌙','🎧']
@@ -59,18 +59,90 @@ function loadError(e){
  ui.innerHTML='<h2>Не удалось открыть кабинет</h2>'+action('retry','Повторить')+action('logout','Выйти')
  failure(e)
 }
-let libraryPage=1
-function rememberLibrary(){
- if(profile&&user)saveView('library:'+user.uid,{current,list,filter,libraryPage})
+let libraryPage=1,preferences=null
+const preferenceRef=()=>D(profilePath()+'/preferences/views')
+const sections=['catalog','photos','stats','library']
+function decodeView(value){
+ try{const x=JSON.parse(value);return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch{return {}}
 }
-function restoreLibrary(){
- const state=readView('library:'+user.uid)
- if(Object.hasOwn(tabs,state.current))current=state.current
- if(Object.hasOwn(labels,state.list))list=state.list
- if(films.some(f=>f.club===state.filter))filter=state.filter
- if(Number.isSafeInteger(state.libraryPage)&&state.libraryPage>0)libraryPage=state.libraryPage
+function rememberLibrary(){
+ if(profile&&preferences)preferences.write('library',{current,list,filter,libraryPage})
+}
+function restoreLibrary(state,initial){
+ if(initial)current=typeof state.current==='string'&&Object.hasOwn(tabs,state.current)?state.current:'mine'
+ list=typeof state.list==='string'&&Object.hasOwn(labels,state.list)?state.list:'views'
+ filter=films.some(f=>f.club===state.filter)?state.filter:''
+ libraryPage=Number.isSafeInteger(state.libraryPage)&&state.libraryPage>0?state.libraryPage:1
+ if(!initial&&current==='library'&&!person&&location.hash==='#profile'&&$('personal'))library()
+}
+function startPreferences(snapshot){
+ const ref=preferenceRef(),prefix='etv:pending:'+user.uid+':'
+ const values=snapshot.data()||{},dirty={},sending={}
+ let timer,unsubscribe,closed=false
+ // Persist only writes not yet acknowledged, including a search followed by an immediate close.
+ for(const key of sections){
+  try{
+   const pending=localStorage.getItem(prefix+key)
+   if(pending)values[key]=dirty[key]=pending
+  }catch{}
+ }
+ function flush(){
+  clearTimeout(timer)
+  const patch={}
+  for(const [key,value] of Object.entries(dirty))if(sending[key]!==value)patch[key]=sending[key]=value
+  if(!Object.keys(patch).length)return
+  setDoc(ref,patch,{merge:true}).then(()=>{
+   for(const [key,value] of Object.entries(patch)){
+    if(sending[key]===value)delete sending[key]
+    if(dirty[key]===value)delete dirty[key]
+    try{if(localStorage.getItem(prefix+key)===value)localStorage.removeItem(prefix+key)}catch{}
+   }
+  }).catch(()=>{
+   for(const key of Object.keys(patch))delete sending[key]
+   if(!closed)warn('Фильтры не синхронизированы. Проверьте подключение и обновите страницу.')
+  })
+ }
+ const store={
+  read:key=>decodeView(values[key]),
+  write(key,data){
+   if(closed)return
+   const value=JSON.stringify(data)
+   if(values[key]===value)return
+   values[key]=dirty[key]=value
+   try{localStorage.setItem(prefix+key,value)}catch{}
+   clearTimeout(timer)
+   if(key==='catalog'||key==='photos')timer=setTimeout(flush,400)
+   else flush()
+  },
+  close(erase=false){
+   if(closed)return
+   closed=true;unsubscribe();clearTimeout(timer)
+   window.removeEventListener('pagehide',flush)
+   document.removeEventListener('visibilitychange',hidden)
+   if(!erase)flush()
+   else for(const key of sections)try{localStorage.removeItem(prefix+key)}catch{}
+  }
+ }
+ function hidden(){if(document.hidden)flush()}
+ window.addEventListener('pagehide',flush)
+ document.addEventListener('visibilitychange',hidden)
+ preferences=store
+ useViews(store)
+ restoreLibrary(store.read('library'),true)
+ unsubscribe=onSnapshot(ref,snap=>{
+  if(closed||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return
+  const remote=snap.data()||{}
+  for(const key of sections){
+   if(dirty[key]||values[key]===remote[key])continue
+   values[key]=remote[key]
+   if(key==='library')restoreLibrary(store.read(key),false)
+   else applyView(key)
+  }
+ },()=>{if(!closed)warn('Не удалось обновить фильтры. Перезагрузите страницу.')})
+ flush()
 }
 async function session(account){
+ if(preferences){preferences.close();preferences=null;useViews(null)}
  const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
  syncPosters();ui.innerHTML=loading;link.textContent=user?'Кабинет':'Войти'
  if(dialogEl.open&&dialogEl.querySelector('#actions'))dialogEl.close()
@@ -79,9 +151,9 @@ async function session(account){
   if(seq!==epoch)return
   profile=d.exists()?d.data():null
   if(profile){
-   const rows=await readList(profilePath()+'/visits')
+   const [rows,settings]=await Promise.all([readList(profilePath()+'/visits'),getDoc(preferenceRef())])
    if(seq!==epoch)return
-   visits=new Set(rows.map(x=>x.uid));restoreLibrary()
+   visits=new Set(rows.map(x=>x.uid));startPreferences(settings)
   }
  }
  ready=true;syncPosters();if(!profile||location.hash==='#profile')page()
@@ -100,14 +172,13 @@ function editor(){
  const p=profile||{nick:'',access:'public',avatar:0}
  return '<section class="authCard"><h2>'+(profile?'Мой профиль':'Создайте профиль')+'</h2><form data-form="profile"><label>Псевдоним<input name="nick" spellcheck="false" required minlength="2" maxlength="32" value="'+esc(p.nick)+'" placeholder="Например, Киноман" autocomplete="off"></label><div class="faces">'+faces.map((x,i)=>'<label><input type="radio" name="avatar" value="'+i+'" '+(i===p.avatar?'checked':'')+'><span>'+x+'</span></label>').join('')+'</div><label>Кто видит профиль и списки<select name="access">'+optionsFor(access,p.access)+'</select></label>'+
  txt('По умолчанию всем видны псевдоним, аватар, ваши оценки, списки и число просмотров. Почта и посещения доступны только вам. Отзывы, комментарии и лайки видны участникам при любой настройке. Не указывайте в них личные данные.')+
- '<button class="btn">Сохранить профиль</button></form><div class="mcRow">'+action('logout','Выйти')+action('export','Скачать данные')+action('erase','Удалить аккаунт','','danger')+'</div>'+txt('Данные аккаунта хранятся в Firebase до удаления. Для удаления потребуется недавний вход. Открытые данные могут быть скопированы другими людьми. После закрытия профиля новая видимость применяется при следующей загрузке другими участниками.')+'</section>'
+ '<button class="btn">Сохранить профиль</button></form><div class="mcRow">'+action('logout','Выйти')+action('export','Скачать данные')+action('erase','Удалить аккаунт','','danger')+'</div>'+txt('Поиск и фильтры синхронизируются между устройствами и видны только вам. Данные аккаунта хранятся в Firebase до удаления. Для удаления потребуется недавний вход. Открытые данные могут быть скопированы другими людьми. После закрытия профиля новая видимость применяется при следующей загрузке другими участниками.')+'</section>'
 }
 function page(){
  if(!ready||!auth)return;person=null
  if(!user){ui.innerHTML=authForm();if(pending!=null)ui.querySelector('h1').insertAdjacentHTML('afterend',txt('После входа откроется «'+esc(films[pending].title)+'». Выберите отметку в карточке.'));return}
  if(!user.emailVerified){ui.innerHTML='<section class="authCard"><h2>Подтвердите почту</h2>'+txt('Откройте ссылку в письме, затем вернитесь в эту вкладку.')+action('verified','Я подтвердил почту','','on')+action('resend','Повторить отправку')+action('logout','Выйти')+action('erase','Отменить регистрацию','','danger')+'</section>';return}
  if(!profile){ui.innerHTML=editor();return}
- rememberLibrary()
  ui.innerHTML='<div class="who"><span>'+faces[profile.avatar]+'</span><div><small>'+esc(access[profile.access])+'</small><h1>'+esc(profile.nick)+'</h1></div>'+action('logout','Выйти')+'</div><div class="mcRow tabs">'+Object.entries(tabs).map(([k,v])=>action('tab',v,k,current===k?'on':'')).join('')+'</div><div id="personal"></div>'
  const panel=$('personal')
  if(current==='settings')panel.innerHTML=editor()
@@ -148,9 +219,9 @@ function pagedCollection(box,rows,render,own=false){
  host.append(output)
  if(total>1)host.insertAdjacentHTML('beforeend','<div class="mcRow pager"><button type="button" class="mcBtn" data-step="-1">← Назад</button><button type="button" class="mcBtn" data-step="1">Далее →</button></div>')
  const select=host.querySelector('select'),buttons=host.querySelectorAll('[data-step]')
- function draw(n){
+ function draw(n,changed=false){
   const offset=(n-1)*size
-  if(own){libraryPage=n;rememberLibrary()}
+  if(own&&libraryPage!==n){libraryPage=n;if(changed)rememberLibrary()}
   if(select){
    select.value=String(n)
    for(const button of buttons)button.disabled=button.dataset.step==='-1'?n===1:n===total
@@ -159,9 +230,9 @@ function pagedCollection(box,rows,render,own=false){
   output.innerHTML=render(rows.slice(offset,offset+size))
  }
  if(select){
-  select.onchange=()=>draw(+select.value)
+  select.onchange=()=>draw(+select.value,true)
   for(const button of buttons)button.onclick=()=>{
-   draw(+select.value+Number(button.dataset.step))
+   draw(+select.value+Number(button.dataset.step),true)
    if(button.parentElement===host.lastElementChild){
     select.focus({preventScroll:true});host.firstElementChild.scrollIntoView({block:'start'})
    }
@@ -175,7 +246,7 @@ function library(){
  const data=list==='visits'?films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>({f})):entries(profile,list,filter)
  const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
  pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)
- $('inClub').onchange=e=>{filter=e.target.value;libraryPage=1;library();$('inClub').focus({preventScroll:true})}
+ $('inClub').onchange=e=>{filter=e.target.value;libraryPage=1;rememberLibrary();library();$('inClub').focus({preventScroll:true})}
 }
 
 async function loadPeople(){
@@ -337,19 +408,20 @@ async function manage(cmd){
  if(!user.emailVerified){if(cmd==='erase')await deleteUser(user);return}
  const d=await accountData()
  if(cmd==='export'){
-  const data={...d,titles:shelf(profile||{shelf:{}}).map(x=>[x.k,x.f.title]),meetings:films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>[f.date,f.title])}
+  const data={...d,filters:preferences?Object.fromEntries(sections.map(k=>[k,preferences.read(k)])):{},titles:shelf(profile||{shelf:{}}).map(x=>[x.k,x.f.title]),meetings:films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>[f.date,f.title])}
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
   const anchor=document.createElement('a');anchor.href=url;anchor.download='etv-profile.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),4000);return
  }
- const refs=[...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),P()]
+ preferences?.close(true)
+ const refs=[...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),preferenceRef(),P()]
  for(let i=0;i<refs.length;i+=200){const batch=writeBatch(db);refs.slice(i,i+200).forEach(ref=>batch.delete(ref));await batch.commit()}
- saveView('library:'+user.uid,null);profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
+ profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
 }
 async function command(cmd,v){
  if(cmd==='auth'){openProfile();return}
  if(cmd==='retry'){await session(auth.currentUser).catch(loadError);return}
  if(cmd==='mode'){mode=v;person=null;page();return}
- if(cmd==='logout'){pending=null;mode='login';person=null;saveView('library:'+user.uid,null);await signOut(auth);return}
+ if(cmd==='logout'){pending=null;mode='login';person=null;preferences?.close();await signOut(auth);return}
  if(cmd==='google'){await signInWithPopup(auth,new GoogleAuthProvider());return}
  if(cmd==='verified'){await user.reload();await user.getIdToken(true);await session(user);if(!user.emailVerified)warn('Подтверждение пока не получено.');return}
  if(cmd==='resend'){await sendEmailVerification(user);warn('Проверочное письмо отправлено.');return}
@@ -358,18 +430,18 @@ async function command(cmd,v){
  if(cmd==='back'){person=null;return profile?page():command('community')}
  if(cmd==='clubList'){
   if(person)return displayPerson(person.uid,'views',v)
-  current='library';list='views';filter=v;libraryPage=1;page();$('personal').scrollIntoView();return
+  current='library';list='views';filter=v;libraryPage=1;rememberLibrary();page();$('personal').scrollIntoView();return
  }
  if(cmd==='list'&&person){displayPerson(person.uid,v);return}
  if(user&&(cmd==='erase'||cmd==='export'))return manage(cmd)
  if(!profile)return
- if(cmd==='tab'||cmd==='list'){person=null;current=cmd==='tab'?v:'library';if(cmd==='list'){list=v;filter='';libraryPage=1}page();if(cmd==='list')$('personal').scrollIntoView();return}
+ if(cmd==='tab'||cmd==='list'){person=null;current=cmd==='tab'?v:'library';if(cmd==='list'){list=v;filter='';libraryPage=1}rememberLibrary();page();if(cmd==='list')$('personal').scrollIntoView();return}
  if(cmd==='work'){details(+v);return}
  if(cmd==='invite'||cmd==='accept'||cmd==='unlink'){
   if(cmd==='invite')await setDoc(D('etvLinks/'+user.uid+':'+v),{sender:user.uid,receiver:v,state:'pending'})
   if(cmd==='accept')await updateDoc(D('etvLinks/'+v),{state:'friends'})
   if(cmd==='unlink')await deleteDoc(D('etvLinks/'+v))
-  person=null;current='friends';page();return
+  person=null;current='friends';rememberLibrary();page();return
  }
 
  if(cmd==='removePost'||cmd==='like'||cmd==='unlike'){

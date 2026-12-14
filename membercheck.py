@@ -13,11 +13,11 @@ threading.Thread(target=srv.serve_forever,daemon=True).start()
 root='http://127.0.0.1:'+str(srv.server_port)+'/'
 with sync_playwright() as w:
  b=w.chromium.launch(channel='chrome',headless=True)
- def signup(name,width):
+ def signup(name,width,email=None):
   p=b.new_page(viewport={'width':width,'height':880});p.set_default_timeout(12000)
   p.on('pageerror',lambda e:print('ERROR',e,flush=True));p.on('console',lambda m:print(m.text[:130]) if m.type=='error' else None)
   p.route('https://**/*',lambda route:route.fulfill(status=200,content_type='application/json',body='{}'));p.goto(root+'#profile');p.wait_for_selector('[data-v=new]')
-  email='club'+str(random.randrange(1000000000))+'@example.test'
+  email=email or 'club'+str(random.randrange(1000000000))+'@example.test'
   p.click('[data-v=new]');p.fill('[name=email]',email);p.fill('[name=password]','Demo-Testing-Only123');p.click('form .btn')
   p.wait_for_selector('[data-cmd=verified]')
   for i in range(20):
@@ -30,7 +30,35 @@ with sync_playwright() as w:
  def work(p):
   p.goto(root+'#films');p.fill('#query','Интерстеллар');p.click('#cards .film');p.wait_for_selector('[data-cmd=rate]');p.click('[data-cmd=rate][data-v="9"]');p.wait_for_selector('.half.gold[data-v="9"]')
   p.click('[data-cmd=toggle][data-v=views]');p.wait_for_selector('[data-cmd=repeat]')
- p=signup('Тест Анна',1440);work(p);p.click('[data-cmd=visit]');p.wait_for_selector('[data-cmd=visit].on')
+ def sync_check(p,email):
+  other=b.new_page(viewport={'width':390,'height':850});other.set_default_timeout(12000)
+  other.route('https://**/*',lambda route:route.fulfill(status=200,content_type='application/json',body='{}'))
+  other.goto(root+'#films');other.fill('#query','Гость')
+  def login():
+   other.goto(root+'#profile');other.fill('[name=email]',email);other.fill('[name=password]','Demo-Testing-Only123')
+   other.click('form .btn');other.wait_for_selector('.who')
+  login()
+  p.goto(root+'#films');other.goto(root+'#films')
+  p.fill('#query','Интерстеллар');p.select_option('#sort','title')
+  other.wait_for_function("document.querySelector('#query').value==='Интерстеллар' && document.querySelector('#sort').value==='title'")
+  other.click('[data-site=reset]');p.wait_for_function("document.querySelector('#query').value===''")
+  p.goto(root+'#stats');p.select_option('#period',index=1);p.click('#tabs [data-num="3"]')
+  other.goto(root+'#photos');other.fill('#albumSearch','клуб');other.select_option('#order','old')
+  p.wait_for_function("document.querySelector('#albumSearch').value==='клуб' && document.querySelector('#order').value==='old'")
+  other.goto(root+'#stats');other.wait_for_selector('#tabs .active[data-num="3"]')
+  assert other.input_value('#period')==p.input_value('#period')
+  for device in [p,other]:
+   device.goto(root+'#profile');device.click('[data-v=library]')
+  p.click('#personal [data-v=wish]');p.select_option('#inClub','Книжный клуб')
+  other.wait_for_function("document.querySelector('#inClub')?.value==='Книжный клуб'")
+  other.wait_for_selector('#personal [data-v=wish].on')
+  other.click('.who [data-cmd=logout]');other.wait_for_selector('.authCard')
+  assert other.input_value('#query')=='Гость' and other.input_value('#albumSearch')==''
+  login();other.wait_for_selector('#personal [data-v=wish].on')
+  assert other.input_value('#inClub')=='Книжный клуб' and other.input_value('#albumSearch')=='клуб'
+  other.close();p.click('[data-v=mine]');print('Cross-device preferences passed')
+ email='sync'+str(random.randrange(1000000000))+'@example.test'
+ p=signup('Тест Анна',1440,email);sync_check(p,email);work(p);p.click('[data-cmd=visit]');p.wait_for_selector('[data-cmd=visit].on')
  p.fill('#thread textarea','Хороший фильм!');p.click('#actions [data-v=favorite]');p.wait_for_selector('#actions [data-v=favorite].on');assert p.input_value('#thread textarea')=='Хороший фильм!';p.click('#thread form button');p.wait_for_selector('article .post');p.keyboard.press('Escape');p.click('#profileLink');p.wait_for_selector('.numbers');print(p.inner_text('.numbers'))
  for i,field in enumerate(['views','score','score','time','books','wish','visits']):
   p.locator('.numbers button').nth(i).click();p.wait_for_selector('#personal .on[data-v='+field+']')

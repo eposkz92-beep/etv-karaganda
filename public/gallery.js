@@ -18,8 +18,8 @@ function albumCard(a,wide=false){
  }).join('');
  return '<article class="album"><span class="frame"><img loading="lazy" decoding="async" alt="" src="gallery/'+a.cover+'-cover.webp">'+(wide===true&&a.pics.length>=3?(a.id==='n1'?['n1-5','n1-6']:a.pics.filter(k=>k!==a.cover).slice(-2)).map(k=>'<img loading="lazy" decoding="async" alt="" src="gallery/'+k+'.webp">').join(''):'')+'<span class="qty">'+a.pics.length+' фото</span></span><time datetime="'+a.date+'">'+albumDate(a)+'</time><div class="albumFooter"><button class="albumOpen" data-album="'+a.id+'" aria-label="'+esc(a.title)+', '+albumDate(a)+'"><strong>'+esc(a.title)+'</strong></button><div class="albumLinks">'+links+'</div></div></article>';
 }
-function showArchive(){
- saveView('photos',{year:$('timelineYear').value,query:$('albumSearch').value,order:$('order').value})
+function showArchive(changed=false){
+ if(changed)saveView('photos',{year:$('timelineYear').value,query:$('albumSearch').value,order:$('order').value})
  const year=$('timelineYear').value,query=clean($('albumSearch').value);
  const list=photoAlbums.filter(a=>a.date.startsWith(year)&&clean(a.title+' '+albumDate(a)).includes(query));
  if($('order').value==='old')list.reverse();
@@ -30,12 +30,16 @@ function showArchive(){
  }).join(''):'<div class="empty">Подходящих альбомов нет. Измените год или запрос.</div>';
 }
 $('timelineYear').innerHTML='<option value="">Все годы</option>'+yearsInArchive.map(y=>'<option>'+y+'</option>').join('');
-const savedPhotos=readView('photos')
-restoreOption('timelineYear',savedPhotos.year)
-restoreOption('order',savedPhotos.order)
-if(typeof savedPhotos.query==='string')$('albumSearch').value=savedPhotos.query
-for(const id of ['timelineYear','albumSearch','order'])$(id).oninput=showArchive;
-$('clearAlbums').onclick=()=>{$('timelineYear').value='';$('albumSearch').value='';$('order').value='new';showArchive()};
+function restorePhotos(data){
+ $('timelineYear').value='';$('order').value='new'
+ restoreOption('timelineYear',data.year)
+ restoreOption('order',data.order)
+ $('albumSearch').value=typeof data.query==='string'?data.query:''
+ showArchive()
+}
+restorePhotos(readView('photos'))
+for(const id of ['timelineYear','albumSearch','order'])$(id).oninput=()=>showArchive(true);
+$('clearAlbums').onclick=()=>{$('timelineYear').value='';$('albumSearch').value='';$('order').value='new';showArchive(true)};
 $('previewAlbums').innerHTML=['n2','n9','v22'].map(id=>albumCard(photoAlbums.find(a=>a.id===id))).join('');
 $('previewCount').textContent=summary(photoAlbums);
 function picture(index){
@@ -69,4 +73,3 @@ function menuToggle(open){$('mainNav').classList.toggle('expanded',open);$('menu
 $('menuToggle').onclick=()=>menuToggle(!$('mainNav').classList.contains('expanded'));
 document.addEventListener('click',event=>{if(!event.target.closest('#menuToggle'))menuToggle(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menuToggle(false)});
-showArchive();

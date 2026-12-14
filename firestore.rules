@@ -54,6 +54,16 @@ service cloud.firestore {
    allow update: if me(id) && validProfile(request.resource.data) &&
      (request.resource.data.shelf==resource.data.shelf && request.resource.data.last==resource.data.last || validMark(request.resource.data));
    allow delete: if me(id);
+   match /preferences/views {
+    function validSection(d,key) {
+     return !(key in d) || (d[key] is string && d[key].size() <= 8192);
+    }
+    allow get,delete: if me(id);
+    allow create,update: if me(id) && member() &&
+      request.resource.data.keys().hasOnly(['catalog','photos','stats','library']) &&
+      validSection(request.resource.data,'catalog') && validSection(request.resource.data,'photos') &&
+      validSection(request.resource.data,'stats') && validSection(request.resource.data,'library');
+   }
    match /visits/{event} {
     allow read,delete: if me(id);
     allow create,update: if me(id) && member() && validKey(event) &&

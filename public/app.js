@@ -35,18 +35,40 @@ const filters=['club','date','decade','genres','countries'],years=uniq(events.ma
 function options(id,name,vals){$(id).innerHTML='<option value="">'+name+'</option>'+vals.map(v=>'<option>'+esc(v)+'</option>').join('')}
 options('date','Год показа',years);options('period','Все годы',years);options('decade','Год выпуска',uniq(films.map(dec).filter(Boolean)).sort().reverse());
 for(const [k,v] of [['club','Все клубы'],['genres','Все жанры'],['countries','Все страны']])options(k,v,uniq(films.flatMap(f=>f[k])).sort((a,b)=>a.localeCompare(b,'ru')));
+// Keep filters in this tab without including searches in shared URLs.
+function readView(key){
+ try{return JSON.parse(sessionStorage.getItem('etv:'+key))||{}}catch{return {}}
+}
+function saveView(key,state){
+ try{if(state)sessionStorage.setItem('etv:'+key,JSON.stringify(state));else sessionStorage.removeItem('etv:'+key)}catch{}
+}
+function restoreOption(id,value){
+ if(typeof value==='string'&&Array.from($(id).options).some(o=>o.value===value))$(id).value=value
+}
+const catalogFields=[...filters,'sort','query'],savedCatalog=readView('catalog')
+for(const id of [...filters,'sort'])restoreOption(id,savedCatalog[id])
+if(typeof savedCatalog.query==='string')$('query').value=savedCatalog.query
+if(typeof savedCatalog.unique==='boolean')$('unique').checked=savedCatalog.unique
+const drillFields=['date','club','query','genres','countries','decade']
+let drillFilter=Number.isInteger(savedCatalog.drill)&&drillFields[savedCatalog.drill]&&$(drillFields[savedCatalog.drill]).value?savedCatalog.drill:null
+function inSample(f,t){
+ return t===null||t===1||(!f.book&&f.club!=='ТВ-клуб'&&(!(t===3||t===4)||f.originalSample)&&(t!==2||f.dir===$('query').value))
+}
 let limit=24,results=[],matches,counts;
-let drillFilter=null;function reset(){drillFilter=null;for(let id of [...filters,'query'])$(id).value='';$('sort').value='new';$('unique').checked=true;catalog()}
+function reset(){drillFilter=null;for(let id of [...filters,'query'])$(id).value='';$('sort').value='new';$('unique').checked=true;catalog()}
 function catalog(){const q=clean($('query').value),v=k=>$(k).value;
-matches=films.filter(f=>(!drillFilter||drillFilter(f))&&(!q||clean(f.title+' '+f.dir+' '+(f.actors||[]).join(' ')).includes(q))&&f.date.startsWith(v('date'))&&(!v('club')||f.club===v('club'))&&(!v('decade')||dec(f)===v('decade'))&&['genres','countries'].every(k=>!v(k)||f[k].includes(v(k))));
+saveView('catalog',{...Object.fromEntries(catalogFields.map(id=>[id,v(id)])),unique:$('unique').checked,drill:drillFilter})
+matches=films.filter(f=>inSample(f,drillFilter)&&(!q||clean(f.title+' '+f.dir+' '+(f.actors||[]).join(' ')).includes(q))&&f.date.startsWith(v('date'))&&(!v('club')||f.club===v('club'))&&(!v('decade')||dec(f)===v('decade'))&&['genres','countries'].every(k=>!v(k)||f[k].includes(v(k))));
 counts=new Map();let combined=new Map();for(let f of matches){counts.set(f.key,(counts.get(f.key)||0)+1);if(v('sort')!=='old'||!combined.has(f.key))combined.set(f.key,f)}
 results=$('unique').checked?[...combined.values()]:[...matches];let sort=v('sort');
 results.sort((a,b)=>{let rev=b.date.localeCompare(a.date);switch(sort){case 'club':return a.club.localeCompare(b.club,'ru')||rev;case 'awards':return (b.oscars?.[1].length??-1)-(a.oscars?.[1].length??-1)||rev;case 'kp':case 'imdb':case 'rt':return (b[sort]??-1)-(a[sort]??-1)||rev;case 'old':return -rev;case 'year':case 'min':return b[sort]-a[sort]||rev;case 'early':return (a.year||9999)-(b.year||9999)||rev;case 'short':return (a.min||9999)-(b.min||9999)||rev;case 'count':return counts.get(b.key)-counts.get(a.key)||rev;case 'title':case 'dir':return (a[sort]||'яяя').localeCompare(b[sort]||'яяя','ru')||rev;default:return rev}});
 $('result').textContent='Записей: '+matches.length+'  ·  Карточек: '+results.length;limit=0;$('cards').innerHTML=results.length?'':'<div class="empty">Ничего не найдено. Попробуйте убрать один из фильтров.</div>';expand()}
 function expand(){let slice=results.slice(limit,limit+24);$('cards').insertAdjacentHTML('beforeend',slice.map((f,i)=>card(f,i,$('unique').checked?counts.get(f.key):1)).join(''));limit+=slice.length;$('more').hidden=limit>=results.length}
 for(let id of filters.concat(['sort','unique','query']))$(id).addEventListener('input',()=>{drillFilter=null;catalog()});
-const categories=['По годам','Направления','Режиссёры','Жанры','Страны','Десятилетия'];let tab=0,items=[];
-function stats(index=tab){tab=index;let year=$('period').value;if(year&&tab===0)tab=1;
+const categories=['По годам','Направления','Режиссёры','Жанры','Страны','Десятилетия'];const savedStats=readView('stats')
+restoreOption('period',savedStats.year)
+let tab=Number.isInteger(savedStats.tab)&&categories[savedStats.tab]?savedStats.tab:0,items=[];
+function stats(index=tab){tab=index;let year=$('period').value;if(year&&tab===0)tab=1;saveView('stats',{tab,year});
 const ev=events.filter(e=>e[0].startsWith(year)),all=films.filter(f=>f.date.startsWith(year)),subset=all.filter(f=>!f.book&&f.club!=='ТВ-клуб'),known=subset.filter(f=>f.originalSample);
 $('metrics').innerHTML=[[uniq(ev.map(e=>e[0])).length,'Дней встреч'],[ev.length,'Записей в журнале'],[subset.length,'Кинопрограмм'],[Math.floor(known.reduce((n,f)=>n+f.min,0)/60),'Часов кино · '+known.length+' показов']].map(([n,s])=>'<div><strong data-n="'+n+'">'+fmt(n)+'</strong>'+s+'</div>').join('');
 document.querySelectorAll('#metrics strong').forEach(el=>{let t=performance.now();function tick(now){let x=Math.max(0,Math.min(1,(now-t)/640));el.textContent=fmt(Math.round(el.dataset.n*(1-(1-x)**3)));if(x<1&&el.isConnected)requestAnimationFrame(tick)}if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(tick)});
@@ -57,7 +79,7 @@ items=[...freq].sort((a,b)=>tab===0||tab===5?a[0].localeCompare(b[0]):b[1]-a[1])
 let max=Math.max(...items.map(x=>x[1])),bars=tab===0||tab===5;
 let chart=$('charts');chart.innerHTML='<h2>'+['Кинопоказы и программы по годам','Все направления клуба','Режиссёры по числу показов','Жанры фильмов','Страны производства','Когда выходили фильмы'][tab]+'</h2><p>'+(['','', 'Первые 15 позиций по числу показов. ','Показов с данными: '+known.length+'. ','Показов с данными: '+known.length+'. ','Только записи с одним годом выпуска. '][tab])+'Нажмите на столбец или строку, чтобы открыть подборку.</p><div class="'+(bars?'bars':'')+'">'+items.map(([s,n],i)=>'<button class="'+(bars?'':'line')+'" data-site="drill" data-num="'+i+'">'+(bars?n+'<i style="height:'+Math.max(3,n/max*226)+'px"></i>'+s:'<span>'+esc(s)+'</span><i style="width:'+100*n/max+'%"></i><b>'+n+'</b>')+'</button>').join('')+'</div>'}
 function switchTab(i){if(!i)$('period').value='';stats(i)}
-function drill(i){reset();const t=tab,key=items[i][0];drillFilter=f=>t===1||(!f.book&&f.club!=='ТВ-клуб'&&(!(t===3||t===4)||f.originalSample)&&(t!==2||f.dir===key));$('date').value=$('period').value;$(['date','club','query','genres','countries','decade'][tab]).value=items[i][0];$('unique').checked=false;catalog();navigate('films')}
+function drill(i){reset();drillFilter=tab;$('date').value=$('period').value;$(drillFields[tab]).value=items[i][0];$('unique').checked=false;catalog();navigate('films')}
 $('period').onchange=()=>stats();
 function navigate(s){if(location.hash==='#'+s)route();else location.hash=s}
 function route(){let page=location.hash.slice(1);if(page==='contacts'){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#contacts'));$('contacts').scrollIntoView();return}if(!['home','films','stats','photos','profile'].includes(page))page='home';for(let el of document.querySelectorAll('main'))el.hidden=el.id!==page;for(let a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);if(page==='profile')window.etvAccount?.page();if(page==='films')catalog();if(page==='stats')stats();scrollTo(0,0)}

@@ -55,6 +55,8 @@ with sync_playwright() as w:
  assert not q.is_visible('#detail')
  book.locator('.filmOpen').click();q.wait_for_selector('#actions [data-v=wish].on');q.wait_for_selector('[data-cmd=repeat]');q.keyboard.press('Escape');q.click('#profileLink');q.wait_for_selector('.numbers');assert '1\nПрочитано' in q.inner_text('.numbers')
  q.reload();q.wait_for_selector('.numbers');q.click('.numbers [data-v=books]');q.wait_for_selector('#personal [data-mark=wish][aria-pressed=true]')
+ q.select_option('#inClub','Книжный клуб');q.reload();q.wait_for_selector('#personal .on[data-v=books]')
+ assert q.input_value('#inClub')=='Книжный клуб' and q.locator('#personal .film').count()==1
  q.click('[data-v=settings]')
  with q.expect_download() as info:q.click('[data-cmd=export]')
  assert info.value.suggested_filename=='etv-profile.json'

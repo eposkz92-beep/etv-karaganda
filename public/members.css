@@ -116,3 +116,9 @@ header #profileLink::before{filter:brightness(.12)}
 #personal .grid>div{min-width:0;overflow-wrap:anywhere}
 .markNotice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:16px 24px;background:#212228;color:white;z-index:999;border-radius:12px}
 dialog{overscroll-behavior:contain}
+
+#personal .pager{scroll-margin-top:100px;gap:8px;margin:16px 0 22px;font-variant-numeric:tabular-nums}
+#personal .pager button{font-size:20px;min-width:44px;padding:6px 12px}
+#personal .pager select{width:auto;min-width:100px;min-height:44px}
+#personal .pager span{font-size:14px;color:#ddd}
+#personal .pager button:disabled{opacity:.45;cursor:default}

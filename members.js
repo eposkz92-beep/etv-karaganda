@@ -59,8 +59,19 @@ function loadError(e){
  ui.innerHTML='<h2>Не удалось открыть кабинет</h2>'+action('retry','Повторить')+action('logout','Выйти')
  failure(e)
 }
+let libraryPage=1
+function rememberLibrary(){
+ if(profile&&user)saveView('library:'+user.uid,{current,list,filter,libraryPage})
+}
+function restoreLibrary(){
+ const state=readView('library:'+user.uid)
+ if(Object.hasOwn(tabs,state.current))current=state.current
+ if(Object.hasOwn(labels,state.list))list=state.list
+ if(films.some(f=>f.club===state.filter))filter=state.filter
+ if(Number.isSafeInteger(state.libraryPage)&&state.libraryPage>0)libraryPage=state.libraryPage
+}
 async function session(account){
- const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';opened=false
+ const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
  syncPosters();ui.innerHTML=loading;link.textContent=user?'Кабинет':'Войти'
  if(dialogEl.open&&dialogEl.querySelector('#actions'))dialogEl.close()
  if(user?.emailVerified){
@@ -70,10 +81,10 @@ async function session(account){
   if(profile){
    const rows=await readList(profilePath()+'/visits')
    if(seq!==epoch)return
-   visits=new Set(rows.map(x=>x.uid))
+   visits=new Set(rows.map(x=>x.uid));restoreLibrary()
   }
  }
- ready=true;syncPosters();page()
+ ready=true;syncPosters();if(!profile||location.hash==='#profile')page()
  if(profile&&pending!=null&&location.hash==='#profile'){const i=pending;pending=null;details(i);$('actions')?.scrollIntoView()}
 }
 function authForm(){
@@ -96,6 +107,7 @@ function page(){
  if(!user){ui.innerHTML=authForm();if(pending!=null)ui.querySelector('h1').insertAdjacentHTML('afterend',txt('После входа откроется «'+esc(films[pending].title)+'». Выберите отметку в карточке.'));return}
  if(!user.emailVerified){ui.innerHTML='<section class="authCard"><h2>Подтвердите почту</h2>'+txt('Откройте ссылку в письме, затем вернитесь в эту вкладку.')+action('verified','Я подтвердил почту','','on')+action('resend','Повторить отправку')+action('logout','Выйти')+action('erase','Отменить регистрацию','','danger')+'</section>';return}
  if(!profile){ui.innerHTML=editor();return}
+ rememberLibrary()
  ui.innerHTML='<div class="who"><span>'+faces[profile.avatar]+'</span><div><small>'+esc(access[profile.access])+'</small><h1>'+esc(profile.nick)+'</h1></div>'+action('logout','Выйти')+'</div><div class="mcRow tabs">'+Object.entries(tabs).map(([k,v])=>action('tab',v,k,current===k?'on':'')).join('')+'</div><div id="personal"></div>'
  const panel=$('personal')
  if(current==='settings')panel.innerHTML=editor()
@@ -122,13 +134,48 @@ function overview(p,self){
  '<div class="breakdown">'+uniq(films.map(f=>f.club)).map(c=>{const total=new Set(films.filter(f=>f.club===c).map(f=>keys.get(f.idx))),count=seen.filter(x=>total.has(x.k)).length;return '<button type="button" data-cmd="clubList" data-v="'+esc(c)+'">'+esc(c)+' · '+count+' / '+total.size+'<progress aria-label="'+esc(c)+'" max="'+total.size+'" value="'+count+'"></progress></button>'}).join('')+'</div>'+
  '<h2>Достижения</h2><div class="badges">'+goals.map(([label,v,goal])=>'<span class="'+(v>=goal?'earned':'')+'">'+(v>=goal?'★ ':'')+label+' · '+Math.min(goal,v)+'/'+goal+'</span>').join('')+'</div><h2>Высшие оценки</h2>'+grid(scored.slice(0,10))
 }
+// Only the active page creates poster elements or requests images.
+function pagedCollection(box,rows,render,own=false){
+ const size=24,total=Math.max(1,Math.ceil(rows.length/size))
+ const startPage=own?Math.min(libraryPage,total):1
+ const host=document.createElement('div')
+ box.append(host)
+ if(total>1){
+  const choose=Array.from({length:total},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' / '+total+'</option>').join('')
+  host.innerHTML='<div class="mcRow pager"><button type="button" class="mcBtn" data-step="-1" aria-label="Предыдущая страница">←</button><select id="collectionPage" aria-label="Страница">'+choose+'</select><button type="button" class="mcBtn" data-step="1" aria-label="Следующая страница">→</button><span role="status"></span></div>'
+ }
+ const output=document.createElement('div')
+ host.append(output)
+ if(total>1)host.insertAdjacentHTML('beforeend','<div class="mcRow pager"><button type="button" class="mcBtn" data-step="-1">← Назад</button><button type="button" class="mcBtn" data-step="1">Далее →</button></div>')
+ const select=host.querySelector('select'),buttons=host.querySelectorAll('[data-step]')
+ function draw(n){
+  const offset=(n-1)*size
+  if(own){libraryPage=n;rememberLibrary()}
+  if(select){
+   select.value=String(n)
+   for(const button of buttons)button.disabled=button.dataset.step==='-1'?n===1:n===total
+   host.querySelector('[role=status]').textContent=(offset+1)+'–'+Math.min(n*size,rows.length)+' из '+rows.length
+  }
+  output.innerHTML=render(rows.slice(offset,offset+size))
+ }
+ if(select){
+  select.onchange=()=>draw(+select.value)
+  for(const button of buttons)button.onclick=()=>{
+   draw(+select.value+Number(button.dataset.step))
+   if(button.parentElement===host.lastElementChild){
+    select.focus({preventScroll:true});host.firstElementChild.scrollIntoView({block:'start'})
+   }
+  }
+ }
+ draw(startPage)
+}
 function library(){
  const box=$('personal')
  box.innerHTML='<div class="mcRow">'+Object.entries(labels).map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(uniq(films.map(x=>x.club)).map(x=>[x,x])),filter)+'</select></div>'
  const data=list==='visits'?films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>({f})):entries(profile,list,filter)
  const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
- box.innerHTML+=list==='visits'&&rows.length?rows.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(rows)
- $('inClub').onchange=e=>{filter=e.target.value;library()}
+ pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)
+ $('inClub').onchange=e=>{filter=e.target.value;libraryPage=1;library();$('inClub').focus({preventScroll:true})}
 }
 
 async function loadPeople(){
@@ -189,7 +236,8 @@ async function social(panel,which){
  if(!panel.isConnected)return
  if(which==='top'){
   const scores=clubScores()
-  panel.innerHTML='<h2>Рейтинг клуба</h2>'+txt('Учитываются оценки открытых профилей и профилей для участников в текущей выборке до 100 человек. Один голос от участника на произведение.')+(scores.length?scores.map(x=>action('work','★ '+num(x.average)+' · '+esc(x.f.title)+' · голосов: '+x.n,x.f.idx,'visitItem')).join(''):txt('Оценок пока нет.'))
+  panel.innerHTML='<h2>Рейтинг клуба</h2>'+txt('Учитываются оценки открытых профилей и профилей для участников в текущей выборке до 100 человек. Один голос от участника на произведение.')+(scores.length?'':txt('Оценок пока нет.'))
+  if(scores.length)pagedCollection(panel,scores,part=>part.map(x=>action('work','★ '+num(x.average)+' · '+esc(x.f.title)+' · голосов: '+x.n,x.f.idx,'visitItem')).join(''))
  }else if(which==='discover'){
   const rec=suggestions()
   panel.innerHTML='<h2>Вам может понравиться</h2>'+txt('По жанрам, авторам и общим высоким оценкам с другими участниками. Подборка только из архива клуба.')+(rec.length?grid(rec):txt('Добавьте произведение в избранное или поставьте ему хотя бы четыре звезды.'))
@@ -202,7 +250,8 @@ let person=null
 function displayPerson(id,field,club=''){
  person=people.find(x=>x.uid===id);if(!person)return
  const box=$('personal')
- box.innerHTML=(field?action('person','К профилю',id):action('back','Вернуться'))+'<h2>'+faces[person.avatar]+' '+esc(person.nick)+'</h2>'+(profile?txt(match(person)):'')+'<div class="mcRow">'+relation(id)+'</div>'+(field?'<h2>'+labels[field]+(club?' · '+esc(club):'')+'</h2>'+grid(entries(person,field,club)):overview(person,false))
+ box.innerHTML=(field?action('person','К профилю',id):action('back','Вернуться'))+'<h2>'+faces[person.avatar]+' '+esc(person.nick)+'</h2>'+(profile?txt(match(person)):'')+'<div class="mcRow">'+relation(id)+'</div>'+(field?'<h2>'+labels[field]+(club?' · '+esc(club):'')+'</h2>':overview(person,false))
+ if(field)pagedCollection(box,entries(person,field,club),grid)
  box.scrollIntoView({block:'start'})
 }
 function postPerson(id){return esc(names.get(id)||'Участник клуба')}
@@ -294,13 +343,13 @@ async function manage(cmd){
  }
  const refs=[...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),P()]
  for(let i=0;i<refs.length;i+=200){const batch=writeBatch(db);refs.slice(i,i+200).forEach(ref=>batch.delete(ref));await batch.commit()}
- profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
+ saveView('library:'+user.uid,null);profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
 }
 async function command(cmd,v){
  if(cmd==='auth'){openProfile();return}
  if(cmd==='retry'){await session(auth.currentUser).catch(loadError);return}
  if(cmd==='mode'){mode=v;person=null;page();return}
- if(cmd==='logout'){pending=null;mode='login';person=null;await signOut(auth);return}
+ if(cmd==='logout'){pending=null;mode='login';person=null;saveView('library:'+user.uid,null);await signOut(auth);return}
  if(cmd==='google'){await signInWithPopup(auth,new GoogleAuthProvider());return}
  if(cmd==='verified'){await user.reload();await user.getIdToken(true);await session(user);if(!user.emailVerified)warn('Подтверждение пока не получено.');return}
  if(cmd==='resend'){await sendEmailVerification(user);warn('Проверочное письмо отправлено.');return}
@@ -309,12 +358,12 @@ async function command(cmd,v){
  if(cmd==='back'){person=null;return profile?page():command('community')}
  if(cmd==='clubList'){
   if(person)return displayPerson(person.uid,'views',v)
-  current='library';list='views';filter=v;page();$('personal').scrollIntoView();return
+  current='library';list='views';filter=v;libraryPage=1;page();$('personal').scrollIntoView();return
  }
  if(cmd==='list'&&person){displayPerson(person.uid,v);return}
  if(user&&(cmd==='erase'||cmd==='export'))return manage(cmd)
  if(!profile)return
- if(cmd==='tab'||cmd==='list'){person=null;current=cmd==='tab'?v:'library';if(cmd==='list')list=v;filter='';page();if(cmd==='list')$('personal').scrollIntoView();return}
+ if(cmd==='tab'||cmd==='list'){person=null;current=cmd==='tab'?v:'library';if(cmd==='list'){list=v;filter='';libraryPage=1}page();if(cmd==='list')$('personal').scrollIntoView();return}
  if(cmd==='work'){details(+v);return}
  if(cmd==='invite'||cmd==='accept'||cmd==='unlink'){
   if(cmd==='invite')await setDoc(D('etvLinks/'+user.uid+':'+v),{sender:user.uid,receiver:v,state:'pending'})
@@ -345,7 +394,7 @@ async function submit(form){
   if(!/^[a-zA-Zа-яА-ЯёЁӘәҒғҚқҢңӨөҰұҮүҺһІі0-9 _.-]{2,32}$/.test(nick))return warn('Псевдоним от 2 до 32 символов. Подойдут буквы, цифры, пробел, точка, дефис и подчёркивание.')
   const config={nick,access:d.access,avatar:Number(d.avatar),changed:serverTimestamp()}
   if(profile)await updateDoc(P(),config);else await setDoc(P(),{...config,last:'',shelf:{}})
-  current='mine';person=null;await session(user);return
+  current='mine';person=null;rememberLibrary();await session(user);return
  }
  if(kind==='post'){
   const k=keys.get(active),parent=form.dataset.parent,post=(parent||k)+':'+user.uid,text=form.querySelector('textarea').value.trim()

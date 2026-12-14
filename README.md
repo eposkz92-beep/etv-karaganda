@@ -1,4 +1,4 @@
-# Киноклуб eTV · Караганда
+# [Киноклуб eTV · Караганда](https://eposkz92-beep.github.io/posle-titrov/)
 
 Архив девяти клубов, интерактивные диаграммы и юбилейная презентация из 70 слайдов. Для локальной проверки запустите `python -m http.server 8080 --directory public` и откройте http://localhost:8080.
 

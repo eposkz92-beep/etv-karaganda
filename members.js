@@ -274,6 +274,7 @@ async function session(account){
  const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;recent=[];people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
  syncPosters();ui.innerHTML=loading;profileLabel(user?'Кабинет':'Войти')
  if(dialogEl.open&&dialogEl.querySelector('#actions,#visitDates'))dialogEl.close()
+ let old=new Set()
  if(user?.emailVerified){
   const d=await getDoc(P())
   if(seq!==epoch)return
@@ -282,6 +283,7 @@ async function session(account){
    const [rows,settings,history]=await Promise.all([readList(profilePath()+'/visits'),getDoc(preferenceRef()),getDoc(historyRef())])
    if(seq!==epoch)return
    recent=historyKeys(history);visits=new Set(rows.map(x=>x.uid));startPreferences(settings)
+   old=new Set(rows.filter(x=>x.when?.toMillis?.()<Date.UTC(2026,11,17)).map(x=>x.uid)) // one-time backfill for visits marked before attendance implied watching
   }
  }
  ready=true;watchProgram(clubAgenda.events())
@@ -289,6 +291,17 @@ async function session(account){
  syncPosters();if(!profile||location.hash==='#profile')page()
  if(profile&&wantsAgenda){wantsAgenda=false;if(location.hash==='#profile')navigate('agenda')}
  if(profile&&pending!=null&&location.hash==='#profile'){const i=pending;pending=null;details(i);$('actions')?.scrollIntoView()}
+ const flag='etv:viewsFromVisits:'+user?.uid
+ if(user&&!localStorage.getItem(flag))(async()=>{
+  const seen=new Set()
+  // newest meeting of each film decides its place in recent history
+ for(const f of films.filter(f=>old.has(eventKeys.get(f.idx))&&!f.book).sort((a,b)=>b.date.localeCompare(a.date)).filter(f=>!seen.has(keys.get(f.idx))&&seen.add(keys.get(f.idx))).reverse()){
+   const k=keys.get(f.idx)
+   if(seq!==epoch)return
+   if(!profile.shelf[k]?.views)await change('toggle','views',f.idx)
+  }
+  if(seq===epoch)localStorage.setItem(flag,'1')
+ })().catch(()=>{})
 }
 function authForm(){
  const reg=mode==='new',reset=mode==='reset'

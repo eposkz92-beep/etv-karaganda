@@ -41,9 +41,13 @@ jobs:
             git commit -m "Сверка журнала eTV"
             git push
           fi
+      - name: Подготовка версии сайта
+        run: |
+          node --check public/release.js
+          node publish.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: dist-etv
   deploy:
     needs: prepare
     if: vars.PAGES_ENABLED == 'true'

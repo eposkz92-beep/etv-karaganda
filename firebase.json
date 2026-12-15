@@ -1,33 +1,20 @@
 {
   "hosting": {
     "site": "kinoclub-etv",
-    "public": "public",
+    "public": "dist-etv",
+    "predeploy": ["node publish.mjs"],
     "ignore": [
       "**/.*",
       "**/node_modules/**"
     ],
     "headers": [
       {
-        "source": "**/*.@(webp|jpg|mp3|ttf)",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "public,max-age=604800"
-          }
-        ]
-      },
-      {
-        "source": "**/*.@(html|js|json)",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
         "source": "**",
         "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, must-revalidate"
+          },
           {
             "key": "X-Content-Type-Options",
             "value": "nosniff"

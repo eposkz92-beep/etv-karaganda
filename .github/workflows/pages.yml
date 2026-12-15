@@ -30,6 +30,9 @@ jobs:
         run: |
           node --check public/app.js
           node --check public/journal.js
+          node --check studio.js
+          node --check poster-render.js
+          node program-test.mjs
           node -e "const j=require('./public/journal.json'); if(j.rows.length!==require('./public/status.json').count || j.rows.length<1100) throw Error('Invalid journal'); console.log(j.rows.length)"
       - name: Сохранение журнала
         if: github.event_name != 'push'

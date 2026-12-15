@@ -1,3 +1,4 @@
+import {studio} from './studio.js'
 import {initializeApp} from 'firebase/app'
 import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged,connectAuthEmulator,deleteUser} from 'firebase/auth'
 import {getFirestore,onSnapshot,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch,runTransaction} from 'firebase/firestore'
@@ -153,7 +154,111 @@ function startPreferences(snapshot){
  },()=>{if(!closed)warn('Не удалось обновить фильтры. Перезагрузите страницу.')})
  flush()
 }
+let wantsAgenda=false,owner=false,staff=false,planIds=[],numbers={},responses={},confirmed={},watchers=[],staffStop
+function clearProgramme(){
+ for(const close of watchers)close()
+ watchers=[];numbers={};planIds=[];responses={};confirmed={}
+}
+function syncProgram(){
+ clubAgenda.update(!!profile&&ready,planIds,numbers,responses)
+}
+function watchProgram(events){
+ clearProgramme()
+ if(!db)return
+ const seq=epoch
+ if(profile&&ready)watchers.push(onSnapshot(collection(db,profilePath()+'/plans'),snap=>{
+  if(seq!==epoch)return
+  planIds=snap.docs.map(d=>d.id)
+  syncProgram()
+ }))
+ if(profile&&ready)watchers.push(onSnapshot(collection(db,profilePath()+'/responses'),snap=>{
+  if(seq!==epoch)return
+  responses=Object.fromEntries(snap.docs.map(d=>[d.id,d.data().score]))
+  syncProgram()
+ }))
+ for(const e of events.filter(e=>e.end>Date.now()||staff)){
+  if(staff)watchers.push(onSnapshot(D('etvConfirmed/'+e.id),snap=>{
+   if(seq===epoch)confirmed[e.id]=snap.data()?.n||0
+  }))
+  watchers.push(onSnapshot(D('etvPlanCounts/'+e.id),snap=>{
+   if(seq!==epoch)return
+   numbers[e.id]=snap.data()?.n||0
+   syncProgram()
+  }))
+ }
+ syncProgram()
+}
+async function togglePlan(event,remove){
+ if(!profile||(!remove&&event.end<=Date.now()))return
+ const plan=D(profilePath()+'/plans/'+event.id),count=D('etvPlanCounts/'+event.id)
+ await runTransaction(db,async tx=>{
+  const [p,c]=await Promise.all([tx.get(plan),tx.get(count)])
+  if(remove!==p.exists())return
+  if(remove)tx.delete(plan)
+  else tx.set(plan,{at:serverTimestamp()})
+  tx.set(count,{n:(c.data()?.n||0)+(remove?-1:1)})
+ })
+}
+async function respond(event,score){
+ if(!profile||event.end>Date.now())return
+ const ref=D(profilePath()+'/responses/'+event.id),total=D('etvConfirmed/'+event.id)
+ await runTransaction(db,async tx=>{
+  const [record,count]=await Promise.all([tx.get(ref),tx.get(total)])
+  if(record.exists()!==(score===null))return
+  if(score===null)tx.delete(ref)
+  else tx.set(ref,{at:serverTimestamp(),score})
+  tx.set(total,{n:(count.data()?.n||0)+(score===null?-1:1)})
+ })
+}
+async function transfer(key,i){
+ const seq=epoch
+ if(!profile||!Object.hasOwn(responses,key))return
+ const score=responses[key]
+ if(!attended(i))await change('visit',i,i)
+ if(seq===epoch&&score&&!marks(i)?.score)await change('rate',score,i)
+ if(seq===epoch)syncProgram()
+}
+function stopStudio(){
+ if($('studio')){$('studio').dispatchEvent(new Event('dispose'));$('studio').remove()}
+}
+function staffLink(){
+ ui.querySelector('[data-cmd="studio"]')?.remove()
+ if(staff)ui.querySelector('.tabs')?.insertAdjacentHTML('beforeend',action('studio','Управление клубом'))
+ else stopStudio()
+}
+async function staffAccess(seq){
+ const token=await user.getIdTokenResult()
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode((user.email||'').toLowerCase()))
+ if(seq!==epoch)return
+ owner=token.signInProvider==='google.com'&&Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')==='d56ce5a222b77ee0935ac8205c583fce0fd16d1f1ac15e6e001100342becfb3d'
+ staffStop=onSnapshot(D('etvStaff/'+user.uid),snap=>{
+  if(seq!==epoch)return
+  staff=owner||snap.exists()
+  staffLink()
+  if(staff)watchProgram(clubAgenda.events())
+ })
+}
+async function openStudio(){
+ if(!staff||!profile)return
+ const seq=epoch
+ const drafts=await readList('etvStudio',limit(100))
+ if(!staff||seq!==epoch)return
+ stopStudio()
+ const box=document.createElement('dialog')
+ box.id='studio';document.body.append(box)
+ box.onclose=()=>{if(box.isConnected)stopStudio()}
+ box.showModal()
+ studio(box,{owner,drafts,totals:()=>numbers,confirmed:()=>confirmed,
+  save:(key,value)=>setDoc(D('etvStudio/'+key),{text:JSON.stringify(value),at:serverTimestamp()}),
+  remove:key=>deleteDoc(D('etvStudio/'+key)),
+  admins:()=>readList('etvStaff'),
+  grant:(uid,yes)=>yes?setDoc(D('etvStaff/'+uid),{since:serverTimestamp()}):deleteDoc(D('etvStaff/'+uid)),
+  candidates:async()=>{await loadPeople();return people.filter(p=>p.uid!==user.uid).map(p=>({id:p.uid,name:p.nick}))}
+ })
+}
 async function session(account){
+ staffStop?.();owner=false;staff=false;stopStudio();clearProgramme()
+ clubAgenda.update(false,[],{})
  if(preferences){preferences.close();preferences=null;useViews(null)}
  const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;recent=[];people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
  syncPosters();ui.innerHTML=loading;profileLabel(user?'Кабинет':'Войти')
@@ -168,7 +273,10 @@ async function session(account){
    recent=historyKeys(history);visits=new Set(rows.map(x=>x.uid));startPreferences(settings)
   }
  }
- ready=true;syncPosters();if(!profile||location.hash==='#profile')page()
+ ready=true;watchProgram(clubAgenda.events())
+ if(profile)staffAccess(seq).catch(()=>{})
+ syncPosters();if(!profile||location.hash==='#profile')page()
+ if(profile&&wantsAgenda){wantsAgenda=false;if(location.hash==='#profile')navigate('agenda')}
  if(profile&&pending!=null&&location.hash==='#profile'){const i=pending;pending=null;details(i);$('actions')?.scrollIntoView()}
 }
 function authForm(){
@@ -188,12 +296,13 @@ function editor(){
 }
 function page(){
  if(!ready||!auth)return;person=null
- if(!user){ui.innerHTML=authForm();if(pending!=null)ui.querySelector('h1').insertAdjacentHTML('afterend',txt('После входа откроется «'+esc(films[pending].title)+'». Выберите отметку в карточке.'));return}
+ if(!user){ui.innerHTML=authForm();if(wantsAgenda)ui.querySelector('h1').insertAdjacentHTML('afterend',txt('После входа вернём вас к афише. Чтобы просто прийти на встречу, регистрация не нужна.'));if(pending!=null)ui.querySelector('h1').insertAdjacentHTML('afterend',txt('После входа откроется «'+esc(films[pending].title)+'». Выберите отметку в карточке.'));return}
  if(!user.emailVerified){ui.innerHTML='<section class="authCard"><h2>Подтвердите почту</h2>'+txt('Откройте ссылку в письме, затем вернитесь в эту вкладку.')+action('verified','Я подтвердил почту','','on')+action('resend','Повторить отправку')+action('logout','Выйти')+action('erase','Отменить регистрацию','','danger')+'</section>';return}
  if(!profile){ui.innerHTML=editor();return}
  const socialTab=Object.hasOwn(community,current)
  const nav=Object.entries(tabs).map(([k,v])=>action('tab',v,k,current===k||(k==='community'&&socialTab)?'on':'')).join('')
  ui.innerHTML='<div class="who"><h1>'+esc(profile.nick)+'</h1><button type="button" class="settingsKey" data-cmd="tab" data-v="settings" title="Настройки" aria-label="Настройки" aria-pressed="'+(current==='settings')+'">'+gear+'</button></div><div class="mcRow tabs" role="group" aria-label="Личный кабинет">'+nav+'</div><div id="personal"></div>'
+ staffLink()
  const panel=$('personal')
  if(current==='settings')panel.innerHTML=editor()
  else if(current==='mine'){
@@ -590,8 +699,8 @@ async function change(cmd,v,index=active,animate=false){
 
 async function accountData(){
  const peopleRefs=['sender','receiver'].map(k=>readList('etvLinks',where(k,'==',user.uid)))
- const [posts,likes,myVisits,outgoing,incoming]=await Promise.all([ownList('etvPosts'),ownList('etvLikes'),readList(profilePath()+'/visits'),...peopleRefs])
- return {profile,recent,posts,likes,visits:myVisits,links:[...outgoing,...incoming]}
+ const [posts,likes,myVisits,outgoing,incoming,plans,answers]=await Promise.all([ownList('etvPosts'),ownList('etvLikes'),readList(profilePath()+'/visits'),...peopleRefs,readList(profilePath()+'/plans'),readList(profilePath()+'/responses')])
+ return {profile,recent,posts,likes,plans,answers,visits:myVisits,links:[...outgoing,...incoming]}
 }
 async function manage(cmd){
  if(cmd==='erase'){
@@ -606,12 +715,16 @@ async function manage(cmd){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
   const anchor=document.createElement('a');anchor.href=url;anchor.download='etv-profile.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),4000);return
  }
+ for(const event of d.answers)await respond({id:event.uid},null)
+ for(const event of d.plans)await togglePlan({id:event.uid},true)
+ if(staff&&!owner)await deleteDoc(D('etvStaff/'+user.uid))
  preferences?.close(true)
  const refs=[historyRef(),...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),preferenceRef(),P()]
  for(let i=0;i<refs.length;i+=200){const batch=writeBatch(db);refs.slice(i,i+200).forEach(ref=>batch.delete(ref));await batch.commit()}
  profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
 }
 async function command(cmd,v){
+ if(cmd==='studio')return openStudio()
  if(cmd==='auth'){openProfile();return}
  if(cmd==='retry'){await session(auth.currentUser).catch(loadError);return}
  if(cmd==='mode'){mode=v;person=null;page();return}
@@ -722,5 +835,5 @@ document.addEventListener('submit',e=>{
  if(!e.target.matches('[data-form]'))return
  e.preventDefault();run(e.submitter,()=>submit(e.target))
 })
-window.etvAccount={page,item,marks,attended}
+window.etvAccount={page,item,marks,attended,openForProgram(){wantsAgenda=true;openProfile()},watchProgram,togglePlan,respond,transfer}
 init().catch(()=>{profileLabel('Кабинет');ui.innerHTML='<h2>Кабинет временно недоступен</h2>'+txt('Проверьте подключение и обновите страницу. Каталог доступен без входа.')})

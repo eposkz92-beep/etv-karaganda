@@ -1,9 +1,9 @@
 import {initializeTestEnvironment,assertFails as deny,assertSucceeds as ok} from '@firebase/rules-unit-testing'
 import {readFileSync} from 'node:fs'
-import {doc,setDoc,updateDoc,deleteDoc,deleteField,getDoc,collection,query,where,getDocs,limit,serverTimestamp as now,setLogLevel} from 'firebase/firestore'
+import {doc,setDoc,updateDoc,deleteDoc,deleteField,getDoc,collection,query,where,getDocs,limit,writeBatch,serverTimestamp as now,setLogLevel} from 'firebase/firestore'
 setLogLevel('silent')
 // Keep test data isolated from a running local app even if both share the emulator.
-const test=await initializeTestEnvironment({projectId:'demo-etv-rules',firestore:{host:'127.0.0.1',port:Number(process.env.ETV_TEST_PORT||8197),rules:readFileSync('firestore.rules','utf8')}})
+const test=await initializeTestEnvironment({projectId:'demo-etv-rules',firestore:{host:'127.0.0.1',port:Number(process.env.ETV_TEST_PORT||8197),rules:readFileSync('firestore.rules','utf8').replace('d56ce5a222b77ee0935ac8205c583fce0fd16d1f1ac15e6e001100342becfb3d','b2096dbc5111b6305225657ffdfab205aaff1dfb30d71805aea56922b2cbb24f')}})
 const user=(name,v=true)=>test.authenticatedContext(name,{email_verified:v,firebase:{sign_in_provider:'password'}}).firestore()
 const [a,b,c,g,u]=[user('ann'),user('bob'),user('cam'),test.unauthenticatedContext().firestore(),user('unverified',false)]
 const verifiedOnly=user('newcomer')
@@ -82,5 +82,34 @@ try{
  }
  await ok(setDoc(like(b),{post:id,work,author:'bob'}));await deny(deleteDoc(like(a)));await ok(deleteDoc(like(b)))
  await ok(deleteDoc(post(a)));await ok(deleteDoc(link(b)));await ok(deleteDoc(visit(a)))
+ const owner=test.authenticatedContext('ann',{email_verified:true,email:'owner@example.test',firebase:{sign_in_provider:'google.com'}}).firestore()
+ const fake=test.authenticatedContext('ann',{email_verified:true,email:'owner@example.test',firebase:{sign_in_provider:'password'}}).firestore()
+ const admin=db=>doc(db,'etvStaff','bob'),draft=db=>doc(db,'etvStudio','demo')
+ await deny(setDoc(admin(b),{since:now()}));await deny(setDoc(admin(fake),{since:now()}))
+ await ok(setDoc(admin(owner),{since:now()}))
+ await ok(setDoc(draft(b),{at:now(),text:'programme'}))
+ await deny(getDoc(draft(g)));await deny(getDoc(draft(c)))
+ await ok(deleteDoc(admin(owner)));await deny(getDoc(draft(b)))
+ const plan=(db,id='ann')=>doc(db,'etvProfiles',id,'plans','demo')
+ const count=db=>doc(db,'etvPlanCounts','demo')
+ const toggle=(db,id,n,add)=>{
+  const batch=writeBatch(db)
+  if(add)batch.set(plan(db,id),{at:now()});else batch.delete(plan(db,id))
+  batch.set(count(db),{n});return batch.commit()
+ }
+ await deny(setDoc(count(a),{n:1}));await deny(setDoc(plan(a),{at:now()}))
+ await deny(toggle(a,'ann',5,true));await ok(toggle(a,'ann',1,true))
+ await deny(toggle(a,'ann',2,true));await deny(getDoc(plan(b)));await ok(getDoc(count(g)))
+ const confirmBatch=(db,id,n,score)=>{
+  const batch=writeBatch(db),ref=doc(prof(db,id),'responses','demo')
+  if(score)batch.set(ref,{score,at:now()});else batch.delete(ref)
+  batch.set(doc(db,'etvConfirmed','demo'),{n});return batch.commit()
+ }
+ await deny(confirmBatch(b,'bob',1,8));await deny(confirmBatch(a,'ann',1,12))
+ await ok(confirmBatch(a,'ann',1,8));await deny(confirmBatch(a,'ann',2,8))
+ await deny(getDoc(doc(prof(b,'ann'),'responses','demo')))
+ await ok(confirmBatch(a,'ann',0,0))
+ await ok(toggle(b,'bob',2,true));await deny(toggle(a,'bob',1,false))
+ await ok(toggle(a,'ann',1,false));await ok(toggle(b,'bob',0,false))
  console.log('Access tests passed')
 }finally{await test.cleanup()}

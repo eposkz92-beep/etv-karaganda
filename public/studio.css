@@ -1,0 +1,33 @@
+#studio{max-width:min(1320px,96vw);max-height:94dvh;padding:0 28px 24px;color:#f5f5f6;background:#101116}
+body:has(#studio[open]){overflow:hidden}
+.studioBar,.staffRow,.studioActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.studioBar,.staffRow{justify-content:space-between}
+.studioBar,#studioMsg{position:sticky;top:0;z-index:2;background:#101116}
+#studioMsg{top:72px;color:var(--gold);line-height:1.5}
+#studioMsg:not(:empty){padding:10px 0}
+.studioBar h2{font-size:clamp(22px,3vw,34px)}
+#studio button,#studio input,#studio select,#studio textarea{font:inherit;background:#1e2027;color:inherit;border:1px solid var(--line);padding:10px 13px;border-radius:10px;max-width:100%;min-height:42px}
+#studio button:hover,#studio button[aria-pressed=true],#studio button[data-do=sheet],#studio button[data-do=save]{color:var(--gold);border-color:var(--gold)}
+#studio button:disabled{opacity:.6}
+#studio #studioWork:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:start}
+#studioWork>div,.editPair>*,#studio label{min-width:0}
+#studio label{display:block;margin:10px 0;font-size:14px;color:#c6c8d2}
+#studio input,#studio textarea,#studio label select{display:block;margin-top:5px;color:white;width:100%;accent-color:var(--gold)}
+#studio .editPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:center}
+#studio summary{cursor:pointer;color:var(--gold);font-weight:bold}
+#studio details,.staffRow{padding:18px 0;border-top:1px solid var(--line)}
+#studio .studioActions{margin:12px 0}
+#studio .printPreview{position:sticky;top:116px}
+#studio canvas{max-height:57dvh;display:block;max-width:100%;border-radius:12px;margin:auto}
+#studio code{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:820px){
+ #studio{padding:0 14px 14px}
+ #studio #studioWork:not([hidden]){display:flex;flex-direction:column-reverse;gap:0}
+ #studioWork>div{width:100%}
+ #studio .printPreview{position:static}
+ #studio canvas{max-height:36dvh}
+ #studio button{padding:9px;font-size:14px}
+ .studioBar h2{font-size:19px}
+ .studioBar{gap:4px}
+ #studioMsg{top:52px}
+}

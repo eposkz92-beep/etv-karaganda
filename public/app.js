@@ -9,7 +9,7 @@ const photoCount=photoAlbums.reduce((n,a)=>n+a.pics.length,0)
 const highlights=[
  {title:'Киноклуб eTV',tag:'Караганда · с 2013 года',img:'gallery/n2-0.webp',photo:true,
  text:'Каждую субботу и воскресенье встречаемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.',
- actions:'<a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button>'},
+ actions:'<a href="#films" class="btn">Открыть каталог</a><a class="btn secondary" href="#agenda">Афиша</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button>'},
  {title:'Фотохроника',tag:'Караганда · '+fmt(photoCount)+' фото',img:'gallery/n8-0.webp',photo:true,
  text:'Показы, выездные встречи и дни рождения клуба. Выберите год и откройте альбом, чтобы увидеть, кто был в зале.',
  actions:'<a href="#photos" class="btn">Смотреть альбомы</a>'},
@@ -454,18 +454,26 @@ skipMain.onclick=e=>{
  const section=location.hash==='#contacts'?$('contacts'):document.querySelector('main:not([hidden])')
  focusSection(section);section.scrollIntoView({block:'start'})
 }
+drawClubs()
+clubAgenda.init()
 function route(event){
  let page=location.hash.slice(1)
- if(!['home','films','stats','photos','profile','contacts'].includes(page))page='home'
+ const section=['welcome','clubs'].includes(page)?page:null
+ const direction=page.match(/^club-([0-8])$/)
+ if(direction)page='direction'
+ if(!['home','films','stats','photos','profile','contacts','agenda','direction'].includes(page))page='home'
  if(page!=='films')catalogLoader?.disconnect()
  if(page!=='stats')finishMetrics()
  for(const a of document.querySelectorAll('#mainNav a,#profileLink')){
-  const active=a.hash==='#'+page
+  const active=a.hash==='#'+(section||(direction?'clubs':page))
   a.classList.toggle('active',active)
   if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
  }
  if(page==='contacts'){focusSection($('contacts'));$('contacts').scrollIntoView();return}
  for(const el of document.querySelectorAll('main'))el.hidden=el.id!==page
+ if(section){focusSection($(section));$(section).scrollIntoView();return}
+ if(direction)clubPage(+direction[1])
+ if(page==='agenda')clubAgenda.render()
  if(page==='profile')window.etvAccount?.page()
  if(page==='films')catalog()
  if(page==='stats')stats()

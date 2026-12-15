@@ -77,6 +77,78 @@ service cloud.firestore {
       request.resource.data.keys().hasOnly(['when']) && request.resource.data.when==request.time;
    }
   }
+  // eTV programme. Only a verified Google sign-in can bootstrap the owner.
+  function clubOwner() {
+   return verified() && request.auth.token.firebase.sign_in_provider == 'google.com' &&
+    request.auth.token.email is string &&
+    hashing.sha256(request.auth.token.email.lower()).toHexString().lower() == 'd56ce5a222b77ee0935ac8205c583fce0fd16d1f1ac15e6e001100342becfb3d';
+  }
+  function clubStaff(){
+   return member() && (clubOwner() || exists(/databases/$(database)/documents/etvStaff/$(request.auth.uid)));
+  }
+  match /etvStaff/{personId}{
+   allow get: if me(personId) || clubOwner();
+   allow list: if clubOwner();
+   allow create: if clubOwner() && personId != request.auth.uid &&
+    exists(/databases/$(database)/documents/etvProfiles/$(personId)) &&
+    request.resource.data.keys().hasOnly(['since']) && request.resource.data.since==request.time;
+   allow delete: if clubOwner() || me(personId);
+  }
+  match /etvStudio/{key}{
+   allow read: if clubStaff();
+   allow create,update: if clubStaff() && key.matches('[a-zA-Z0-9_-]{1,60}') &&
+    request.resource.data.keys().hasOnly(['text','at']) && request.resource.data.text is string &&
+    request.resource.data.text.size()<=30000 && request.resource.data.at==request.time;
+   allow delete: if clubStaff();
+  }
+  function myPlan(key) {
+   return /databases/$(database)/documents/etvProfiles/$(request.auth.uid)/plans/$(key);
+  }
+  function countPath(key) {
+   return /databases/$(database)/documents/etvPlanCounts/$(key);
+  }
+  function previousCount(key){
+   return exists(countPath(key)) ? get(countPath(key)).data.n : 0;
+  }
+  match /etvProfiles/{personId}/plans/{key}{
+   allow read: if me(personId);
+   allow create: if me(personId) && member() && key.matches('[a-zA-Z0-9_-]{1,60}') &&
+    request.resource.data.keys().hasOnly(['at']) && request.resource.data.at==request.time &&
+    getAfter(countPath(key)).data.n==previousCount(key)+1;
+   allow delete: if me(personId) && getAfter(countPath(key)).data.n==previousCount(key)-1;
+  }
+  match /etvPlanCounts/{key}{
+   allow get: if true;
+   allow create,update: if verified() && request.resource.data.keys().hasOnly(['n']) &&
+    request.resource.data.n is int && request.resource.data.n>=0 &&
+    ((!exists(myPlan(key)) && existsAfter(myPlan(key)) && request.resource.data.n==previousCount(key)+1) ||
+     (exists(myPlan(key)) && !existsAfter(myPlan(key)) && request.resource.data.n==previousCount(key)-1));
+  }
+  // Optional post-meeting response. Only the aggregate is visible to the club.
+  function responsePath(key) {
+   return /databases/$(database)/documents/etvProfiles/$(request.auth.uid)/responses/$(key);
+  }
+  function confirmedPath(key) {
+   return /databases/$(database)/documents/etvConfirmed/$(key);
+  }
+  function beforeConfirmed(key) {
+   return exists(confirmedPath(key)) ? get(confirmedPath(key)).data.n : 0;
+  }
+  match /etvProfiles/{personId}/responses/{key}{
+   allow read: if me(personId);
+   allow create: if me(personId) && member() && exists(myPlan(key)) &&
+    request.resource.data.keys().hasOnly(['score','at']) && request.resource.data.at==request.time &&
+    request.resource.data.score is int && request.resource.data.score>=0 && request.resource.data.score<=10 &&
+    getAfter(confirmedPath(key)).data.n==beforeConfirmed(key)+1;
+   allow delete: if me(personId) && getAfter(confirmedPath(key)).data.n==beforeConfirmed(key)-1;
+  }
+  match /etvConfirmed/{key}{
+   allow get: if true;
+   allow create,update: if verified() && request.resource.data.keys().hasOnly(['n']) &&
+    request.resource.data.n is int && request.resource.data.n>=0 &&
+    ((!exists(responsePath(key)) && existsAfter(responsePath(key)) && request.resource.data.n==beforeConfirmed(key)+1) ||
+     (exists(responsePath(key)) && !existsAfter(responsePath(key)) && request.resource.data.n==beforeConfirmed(key)-1));
+  }
   match /etvLinks/{pair} {
    function party() {return verified() && (resource.data.sender==request.auth.uid || resource.data.receiver==request.auth.uid);}
    allow read,delete: if party();

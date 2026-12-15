@@ -1,5 +1,5 @@
 import {initializeApp} from 'firebase/app'
-import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged,connectAuthEmulator,browserSessionPersistence,setPersistence,deleteUser} from 'firebase/auth'
+import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged,connectAuthEmulator,browserLocalPersistence,setPersistence,deleteUser} from 'firebase/auth'
 import {getFirestore,onSnapshot,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch,runTransaction} from 'firebase/firestore'
 
 const ui=$('memberUI'),dialogEl=$('detail'),link=$('profileLink')
@@ -59,7 +59,7 @@ async function init(){
  const app=initializeApp(cfg)
  auth=getAuth(app);db=getFirestore(app);auth.languageCode='ru'
  if(DEMO){connectAuthEmulator(auth,'http://127.0.0.1:9197',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8197)}
- await setPersistence(auth,browserSessionPersistence)
+ await setPersistence(auth,browserLocalPersistence)
  onAuthStateChanged(auth,account=>session(account).catch(loadError))
 }
 function loadError(e){

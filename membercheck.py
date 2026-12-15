@@ -62,7 +62,7 @@ with sync_playwright() as w:
   p.click('#personal [data-v=readLater]');p.select_option('#inClub','Книжный клуб')
   other.wait_for_function("document.querySelector('#inClub')?.value==='Книжный клуб'")
   other.wait_for_selector('#personal [data-v=readLater].on')
-  other.click('[data-v=settings]');other.click('[data-cmd=logout]');other.wait_for_selector('.authCard')
+  other.click('[data-v=settings]');other.click('[data-cmd=logout]');other.wait_for_selector('[data-v=new]')
   assert other.input_value('#query')=='Гость' and other.input_value('#albumSearch')==''
   login();other.wait_for_selector('#personal [data-v=readLater].on')
   assert other.input_value('#inClub')=='Книжный клуб' and other.input_value('#albumSearch')=='клуб'

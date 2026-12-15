@@ -34,6 +34,7 @@ with sync_playwright() as w:
    p.focus(selector);p.keyboard.press('Enter')
    p.wait_for_selector('.half[aria-pressed=true][data-v="'+score+'"]')
    assert p.evaluate('s=>document.activeElement.matches(s)',selector)
+  if p.get_attribute('#actions [data-v=views]','aria-pressed')=='true':p.click('[data-cmd=toggle][data-v=views]');p.wait_for_selector('[data-cmd=repeat]',state='detached')
   p.click('#actions [data-v=wish]');p.wait_for_selector('#actions [data-v=wish].on')
   p.click('[data-cmd=toggle][data-v=views]');p.wait_for_selector('[data-cmd=repeat]')
   assert p.get_attribute('#actions [data-v=wish]','aria-pressed')=='false'
@@ -79,7 +80,7 @@ with sync_playwright() as w:
  assert ticket.get_attribute('aria-pressed')=='true'
  first.click();p.wait_for_selector('#visitDates .on',state='detached');p.keyboard.press('Escape')
  p.fill('#query','Интерстеллар');p.click('#cards .ticket');p.wait_for_selector('#cards .ticket[aria-pressed=true]')
- assert not p.is_visible('#detail') and not p.locator('#cards [data-mark=views][aria-pressed=true]').count()
+ p.wait_for_selector('#cards [data-mark=views][aria-pressed=true]');assert not p.is_visible('#detail')
  work(p);p.wait_for_selector('#actions [data-cmd=visit].on')
  p.fill('#thread textarea','Хороший фильм!');p.click('#actions [data-v=favorite]');p.wait_for_selector('#actions [data-v=favorite].on');assert p.input_value('#thread textarea')=='Хороший фильм!';p.click('#thread form button');p.wait_for_selector('article .post');p.keyboard.press('Escape');p.click('#profileLink');p.wait_for_selector('.numbers');print(p.inner_text('.numbers'))
  p.wait_for_selector('#forYou .film');assert 'Интерстеллар' in p.inner_text('#personal section:first-of-type')
@@ -88,9 +89,9 @@ with sync_playwright() as w:
   p.locator('.numbers button').nth(i).click();p.wait_for_selector('#personal .on[data-v='+field+']')
   if field!='books':assert 'Интерстеллар' in p.inner_text('#personal')
   if field=='visits':
-   p.click('#personal .visitItem');p.wait_for_selector('#actions [data-cmd=visit].on');p.keyboard.press('Escape')
+   p.click('#personal .filmOpen');p.wait_for_selector('#actions [data-cmd=visit].on');p.keyboard.press('Escape')
   p.click('[data-v=mine]')
- p.locator('.breakdown button').filter(has_text='1 из').first.click()
+ p.click('.breakdown button[data-v="'+p.evaluate("films.find(f=>f.title==='Интерстеллар').club")+'"]')
  assert p.input_value('#inClub') and 'Интерстеллар' in p.inner_text('#personal')
  p.click('#personal [data-v=favorite]')
  original=p.wait_for_selector('#personal .film')

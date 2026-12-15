@@ -49,7 +49,7 @@ function showMedia(m,save=false){
 }
 $('tabAlbums').onclick=()=>showMedia('albums',true);$('tabVideos').onclick=()=>showMedia('videos',true)
 const vkOwner='-49739201',videoBox=$('videoViewer')
-$('videoGrid').innerHTML=clubVideos.map(([id,title,len])=>'<article class="videoCard"><button class="videoOpen" data-video="'+id+'"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l13-7.5z"/></svg><strong>'+esc(title)+'</strong>'+(len?'<span>'+len+'</span>':'')+'</button><a href="https://vkvideo.ru/video'+vkOwner+'_'+id+'" target="_blank" rel="noopener noreferrer" aria-label="ВК · '+esc(title)+'">ВК ↗</a></article>').join('')
+$('videoGrid').innerHTML=clubVideos.map(([id,title,len])=>'<article class="videoCard"><button class="videoOpen" data-video="'+id+'"><span class="videoThumb"><img loading="lazy" decoding="async" alt="" width="640" height="360" src="gallery/v-'+id+'.webp"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l13-7.5z"/></svg></span><strong>'+esc(title)+'</strong>'+(len?'<span>'+len+'</span>':'')+'</button><a href="https://vkvideo.ru/video'+vkOwner+'_'+id+'" target="_blank" rel="noopener noreferrer" aria-label="ВК · '+esc(title)+'">ВК ↗</a></article>').join('')
 $('videoGrid').onclick=e=>{
  const b=e.target.closest('[data-video]');if(!b)return
  const v=clubVideos.find(x=>x[0]===b.dataset.video);if(!v)return

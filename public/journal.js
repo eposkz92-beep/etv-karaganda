@@ -20,7 +20,7 @@ function journalUI(data){
  events.splice(0,events.length,...films.map(f=>[f.date,f.club]));
  const digits=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
  const last=films.at(-1).date.split('-').reverse().join('.');
- const stats=[new Set(films.map(f=>f.date)).size,films.filter(f=>!f.book&&f.club!=='ТВ-клуб').length,new Set(films.map(f=>f.club)).size];
+ const stats=[new Set(films.map(f=>f.date)).size,films.filter(f=>!f.book&&f.club!=='ТВ-клуб').length,films.filter(f=>f.club==='Книжный клуб').length];
  document.querySelectorAll('.teaser strong').forEach((el,i)=>el.textContent=digits(stats[i]));
  document.querySelector('#stats small').textContent='Архив eTV · 09.02.2013 — '+last;
  document.querySelector('#films small').textContent='Караганда · 2013 — '+last.slice(-4);

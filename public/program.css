@@ -89,3 +89,5 @@
 #clubGrid a{min-width:0}
 #clubGrid b{overflow-wrap:anywhere}
 @media(max-width:540px){#clubGrid a{gap:12px}#clubGrid em{font-size:12px}}
+
+#clubs>.row{margin-bottom:24px;flex-wrap:wrap;gap:12px}

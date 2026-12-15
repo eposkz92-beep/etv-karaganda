@@ -34,9 +34,85 @@ async function parseBody(request){
   if(length+value.length>bytes.length){await reader.cancel();return}
   bytes.set(value,length);length+=value.length
  }
- const {query,type}=JSON.parse(new TextDecoder().decode(bytes.subarray(0,length)))
- if(!['movie','tv'].includes(type)||typeof query!=='string'||!query.trim()||query.length>200)return
+ const {query,type,tmdbId}=JSON.parse(new TextDecoder().decode(bytes.subarray(0,length)))
+ if(!['movie','tv'].includes(type))return
+ if(tmdbId!==undefined){
+  if(Number.isSafeInteger(tmdbId)&&tmdbId>0&&tmdbId<1e9)return {tmdbId,type}
+  return
+ }
+ if(typeof query!=='string'||!query.trim()||query.length>200)return
  return {query:query.trim(),type}
+}
+const timeout=ms=>({redirect:'error',cache:'no-store',signal:AbortSignal.timeout(ms)})
+const headersWD={'User-Agent':'Karaganda-eTV/1.0 (https://kinoclub-etv.web.app/#contacts)'}
+const validId=s=>typeof s==='string'&&/^[1-9]\d{0,9}$/.test(s)
+const posterPath=s=>typeof s==='string'&&/^\/[\w-]+\.jpg$/.test(s)
+const score=s=>{
+ const n=Number(s)
+ return n>0&&n<=10?Math.round(n*10)/10:null
+}
+async function kinopoiskId(wiki,imdb){
+ if(/^Q[1-9]\d{0,11}$/.test(wiki)){
+  try{
+   const r=await fetch('https://www.wikidata.org/w/rest.php/wikibase/v1/entities/items/'+wiki+'/statements?property=P2603',{...timeout(2700),headers:headersWD})
+   if(r.ok){
+    const rows=(await r.json()).P2603||[]
+    const ids=new Set(rows.filter(x=>x.rank!=='deprecated').map(x=>x.value?.content).filter(validId))
+    if(ids.size===1)return [...ids][0]
+   }
+  }catch{}
+ }
+ if(!imdb)return
+ const url=new URL('https://query.wikidata.org/sparql')
+ url.searchParams.set('format','json')
+ url.searchParams.set('query','SELECT DISTINCT ?kp WHERE { ?film wdt:P345 "'+imdb+'" ; wdt:P2603 ?kp } LIMIT 2')
+ const r=await fetch(url,{...timeout(2600),headers:headersWD})
+ if(!r.ok)return
+ const rows=(await r.json()).results.bindings
+ if(rows.length===1&&validId(rows[0].kp?.value))return rows[0].kp.value
+}
+async function ratings(ids,type){
+ const imdbId=/^tt\d{5,12}$/.test(ids.imdb_id)?ids.imdb_id:null
+ const kpId=await kinopoiskId(ids.wikidata_id,imdbId).catch(()=>null)
+ let kp=null,imdb=null
+ if(kpId){
+  try{
+   const r=await fetch('https://rating.kinopoisk.ru/'+kpId+'.xml',timeout(3000))
+   if(r.ok){
+    const xml=await r.text()
+    kp=score(xml.match(/<kp_rating\b[^>]*>([\d.]+)<\/kp_rating>/)?.[1])
+    imdb=score(xml.match(/<imdb_rating\b[^>]*>([\d.]+)<\/imdb_rating>/)?.[1])
+   }
+  }catch{}
+ }
+ if(!imdb&&imdbId){
+  try{
+   const r=await fetch('https://v3-cinemeta.strem.io/meta/'+(type==='tv'?'series':'movie')+'/'+imdbId+'.json',timeout(2300))
+   if(r.ok){
+    const meta=(await r.json()).meta
+    if(meta?.imdb_id===imdbId)imdb=score(meta.imdbRating)
+   }
+  }catch{}
+ }
+ return {kp,imdb,imdbId}
+}
+async function movieDetails(body,key){
+ const url=new URL('https://api.themoviedb.org/3/'+body.type+'/'+body.tmdbId)
+ // Do not filter by display language: include original artwork as well as translations.
+ url.searchParams.set('append_to_response','external_ids,images')
+ url.searchParams.set('api_key',key)
+ const r=await fetch(url,timeout(5200))
+ if(!r.ok)return reply(r.status===429?429:502,{error:'provider'})
+ const data=await r.json()
+ if(data.id!==body.tmdbId)return reply(502,{error:'provider'})
+ const ids=data.external_ids||{}
+ const posters=[...(data.images?.posters||[])].filter(p=>posterPath(p.file_path))
+ const rank=p=>p.iso_639_1==='ru'?0:p.iso_639_1===data.original_language?1:p.iso_639_1==='en'?2:p.iso_639_1==null?3:4
+ posters.sort((a,b)=>rank(a)-rank(b))
+ const paths=[...new Set(posters.map(p=>p.file_path))]
+ if(posterPath(data.poster_path)&&!paths.includes(data.poster_path))paths.unshift(data.poster_path)
+ const runtime=body.type==='tv'?data.episode_run_time?.[0]||data.last_episode_to_air?.runtime:data.runtime
+ return reply(200,{runtime:Number.isInteger(runtime)&&runtime>0?runtime:null,posters:paths.slice(0,100),...await ratings(ids,body.type)})
 }
 export default {
  async fetch(request,env){
@@ -57,6 +133,7 @@ export default {
    const {success}=await env.SEARCH_LIMIT.limit({key:uid})
    if(!success)return reply(429,{error:'rate_limit'})
    if(!env.TMDB_API_KEY)return reply(503,{error:'not_configured'})
+   if(body.tmdbId)return await movieDetails(body,env.TMDB_API_KEY)
    const url=new URL('https://api.themoviedb.org/3/search/'+body.type)
    url.searchParams.set('query',body.query)
    url.searchParams.set('language','ru-RU')
@@ -65,7 +142,7 @@ export default {
    if(!result.ok)return reply(result.status===429?429:502,{error:'provider'})
    const data=await result.json()
    const results=data.results.slice(0,10).map(m=>({
-    title:String(m.title||m.name||'').slice(0,200),
+    tmdbId:m.id,type:body.type,title:String(m.title||m.name||'').slice(0,200),
     year:String(m.release_date||m.first_air_date||'').slice(0,4),
     poster:/^\/[\w-]+\.jpg$/.test(m.poster_path)?'https://image.tmdb.org/t/p/w500'+m.poster_path:'',
     summary:String(m.overview||'').slice(0,700)

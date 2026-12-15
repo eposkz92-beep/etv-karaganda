@@ -38,3 +38,11 @@ body:has(#studio[open]){overflow:hidden}
 #studio #localResults:not(:empty),#studio #tmResults:not(:empty){display:grid;gap:8px;margin-top:14px}
 #studio #tmResults button{display:flex;align-items:center;text-align:left;gap:14px}
 #studio #tmResults img{border-radius:5px;object-fit:cover}
+
+#studio #metaState:not(:empty){color:var(--gold);font-size:14px;margin-block:10px}
+#studio .coverOptions{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:9px;max-height:355px;overflow:auto;overscroll-behavior:contain;padding:4px;margin-top:12px}
+#studio .coverOptions button{position:relative;padding:3px;border:2px solid transparent;overflow:hidden}
+#studio .coverOptions img{width:100%;display:block;object-fit:cover;aspect-ratio:2/3;border-radius:6px}
+#studio .coverOptions button:is(:hover,[aria-pressed=true]){border-color:var(--gold)}
+#studio .coverOptions button[aria-pressed=true]::after{content:'✓';position:absolute;right:7px;top:7px;border-radius:50%;width:24px;line-height:24px;background:var(--gold);color:#121212}
+#studio .coverOptions button:focus-visible{outline:2px solid white}

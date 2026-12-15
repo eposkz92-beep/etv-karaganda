@@ -4,7 +4,7 @@ const button=(key,text)=>'<button type="button" data-do="'+key+'">'+text+'</butt
 function blank(){
  const now=new Date(clubAgenda.today()+'T12:00Z')
  now.setUTCDate(now.getUTCDate()+(6-now.getUTCDay()+7)%7)
- return {id:'e'+crypto.randomUUID(),date:now.toISOString().slice(0,10),time:'16:00',index:0,title:'',year:'',min:'',poster:'',description:'',link:'',kp:'',imdb:'',lift:0,px:50,py:50}
+ return {id:'e'+crypto.randomUUID(),date:now.toISOString().slice(0,10),time:'16:00',index:0,title:'',year:'',min:'',runtime:'',poster:'',description:'',link:'',kp:'',imdb:'',lift:0,px:50,py:50}
 }
 function fromEvent(e){
  return {...blank(),...e,poster:allowedPoster(e.poster)}
@@ -18,7 +18,7 @@ function post(items){
 }
 function toSheet(items){
  const text=v=>String(v??'').replace(/[\n\r\t]+/g,' ').trim().replace(/^[=+@-]/,"'$&")
- return items.map(e=>[e.date.split('-').reverse().join('.'),e.time,e.club,e.title,e.year,e.min,e.description,e.poster,e.link,'','Готово',e.id].map(text).join('\t')).join('\n')
+ return items.map(e=>[e.date.split('-').reverse().join('.'),e.time,e.club,e.title,e.year,e.min||(Number(e.runtime)>0?Math.min(1440,+e.runtime+30):''),e.description,e.poster,e.link,'','Готово',e.id].map(text).join('\t')).join('\n')
 }
 export function studio(box,api){
  const $s=id=>box.querySelector('#'+id)
@@ -68,19 +68,88 @@ export function studio(box,api){
   $s('staffPage').hidden=true;$s('studioWork').hidden=false
   $s('pieces').innerHTML=items.map((x,i)=>'<button data-pick="'+i+'" aria-pressed="'+(active===i)+'">'+(i+1)+' · '+esc(x.title.slice(0,22)||'Встреча')+'</button>').join('')
   $s('eventForm').innerHTML='<label>Название фильма, книги или события<input data-field="title" aria-controls="titleHints" autocomplete="off" maxlength="200" value="'+esc(e.title)+'" placeholder="Начните вводить название"></label><div id="titleHints" hidden><div id="tmResults" aria-live="polite"></div><div id="localResults"></div></div>'+
-   '<div class="editPair">'+select('index','Направление',clubInfo.map(([n],i)=>[i,n]),e.index)+field('date','Дата','date')+field('time','Начало','time')+field('min','Встреча, мин','number',e.min,'min="1" max="1440"')+
-   field('year','Год выпуска')+field('link','Ссылка на анонс','url')+field('kp','Кинопоиск')+field('imdb','IMDb')+'</div>'+
+   '<div class="editPair">'+select('index','Направление',clubInfo.map(([n],i)=>[i,n]),e.index)+field('date','Дата','date')+field('time','Начало','time')+field('min','Встреча с обсуждением, мин','number',e.min,'min="1" max="1440" placeholder="'+meetingHint(e)+'"')+
+   field('runtime',e.mediaType==='tv'?'Эпизод, мин':'Хронометраж, мин','number',e.runtime,'min="1" max="1440"')+
+   field('year','Год выпуска')+field('kp','Кинопоиск')+field('imdb','IMDb')+'</div><div id="metaState" role="status"></div><div id="posterChoices"></div>'+
    '<label>Описание<textarea data-field="description" rows="3" maxlength="700">'+esc(e.description)+'</textarea></label>'+
-   field('poster','Постер из архива или URL image.tmdb.org')+file('upload','Свой постер')+
+   field('link','Ссылка на анонс','url')+field('poster','Постер из архива или URL image.tmdb.org')+file('upload','Свой постер')+
    '<div class="editPair">'+field('px','Кадр по горизонтали','range')+field('py','По вертикали','range')+field('lift','Поднять заголовок','range',e.lift,'max="30"')+button('clear','Убрать свой постер')+'</div>'
   $s('styleForm').innerHTML='<div class="editPair">'+select('style','Шаблон',[['cinema','Киноплакат'],['classic','Классический'],['month','Программа месяца']],config.style)+
   select('format','Размер',[[0,'Публикация 4:5'],[1,'Stories / Reels 9:16'],[2,'Проектор 16:9']],config.format)+field('heading','Заголовок','text',config.heading)+field('footer','Подпись','text',config.footer)+field('color','Акцент','color',config.color)+field('scale','Размер названия','range',config.scale,'min="50" max="125"')+file('logo','Логотип')+file('back','Фон')+'</div>'+button('resetArt','Вернуть фон и эмблему')
   invalidateSearch()
-  options();render()
+  showMetadata();options();render()
+ }
+ const lookups=new Map(),artwork=new WeakMap(),missing=new WeakSet()
+ const meetingHint=e=>+e.runtime>0?Math.min(1440,+e.runtime+30)+' (с обсуждением)':'Минуты'
+ function showMetadata(){
+  const event=current(),posters=artwork.get(event)||[]
+  box.querySelector('[data-field=min]').placeholder=meetingHint(event)
+  const pending=lookups.has(event)
+  const gaps=[!event.kp&&'Кинопоиск',!event.imdb&&'IMDb',!event.runtime&&'хронометраж'].filter(Boolean)
+  $s('metaState').textContent=pending?'Загружаем хронометраж, оценки и постеры…':
+   missing.has(event)?'Не все данные загрузились. Можно повторить запрос.':
+   artwork.has(event)&&gaps.length?'Нет данных · '+gaps.join(', ')+'. Можно заполнить вручную.':''
+  const panel=$s('posterChoices')
+  if(pending||!event.tmdbId){panel.replaceChildren();return}
+  if(!posters.length){
+   panel.innerHTML=artwork.has(event)?'Других постеров нет.':button('artwork','Загрузить постеры TMDB')
+   return
+  }
+  const visible=panel.querySelector('details')?.open
+  panel.innerHTML='<details '+(visible?'open':'')+'><summary>Выбрать другой постер · '+posters.length+'</summary><div class="coverOptions">'+posters.map((path,i)=>{
+   const selected=!event.upload&&event.poster.endsWith(path)
+   return '<button type="button" aria-pressed="'+selected+'" data-cover="'+i+'" aria-label="Постер '+(i+1)+'"><img loading="lazy" decoding="async" alt="" src="https://image.tmdb.org/t/p/w185'+path+'"></button>'
+  }).join('')+'</div></details>'
+ }
+ function pickPoster(i){
+  const e=current(),path=artwork.get(e)?.[i]
+  if(!path)return
+  e.poster='https://image.tmdb.org/t/p/w500'+path
+  e.upload='';e.px=e.py=50
+  for(const key of ['poster','px','py'])box.querySelector('[data-field='+key+']').value=e[key]
+  box.querySelector('[data-file=upload]').value=''
+  for(const option of box.querySelectorAll('[data-cover]'))option.setAttribute('aria-pressed',String(+option.dataset.cover===i))
+  say('Постер заменён.');render()
+ }
+ async function fetchMetadata(e,refreshRatings){
+  lookups.get(e)?.abort()
+  const controller=new AbortController()
+  lookups.set(e,controller);missing.delete(e);showMetadata()
+  const before={runtime:e.runtime,kp:e.kp,imdb:e.imdb}
+  try{
+   const res=await api.search(e.tmdbId,e.mediaType,controller.signal)
+   if(!res.ok)throw Error('details')
+   const info=await res.json()
+   if(lookups.get(e)!==controller||!box.isConnected)return
+   artwork.set(e,info.posters.filter(path=>/^\/[\w-]+\.jpg$/.test(path)))
+   const known=info.imdbId&&films.find(f=>f.imdbId===info.imdbId)
+   for(const key of ['runtime','kp','imdb']){
+    const value=info[key]||known?.[key==='runtime'?'min':key]
+    if(!value||before[key]!==e[key]||(!refreshRatings&&e[key]))continue
+    e[key]=key==='runtime'?value:Number(value).toFixed(1)
+    if(current()===e)box.querySelector('[data-field='+key+']').value=e[key]
+   }
+   if(!e.poster&&artwork.get(e).length){
+    e.poster='https://image.tmdb.org/t/p/w500'+artwork.get(e)[0]
+    if(current()===e)box.querySelector('[data-field=poster]').value=e.poster
+   }
+   render()
+  }catch{if(!controller.signal.aborted)missing.add(e)}
+  finally{
+   if(lookups.get(e)===controller){
+    lookups.delete(e)
+    if(current()===e&&box.isConnected)showMetadata()
+   }
+  }
  }
  function applyFilm(f){
-  Object.assign(current(),{title:f.title,year:f.year||'',description:f.summary||'',poster:allowedPoster(f.poster),kp:f.kp||'',imdb:f.imdb||'',upload:''})
+  const e=current(),tmdbId=Number(f.tmdbId||f.tm)||null
+  const mediaType=f.type==='tv'||f.tv||f.club==='ТВ-клуб'?'tv':'movie'
+  const local=tmdbId&&films.find(x=>x.tm===tmdbId&&(x.tv||x.club==='ТВ-клуб'?'tv':'movie')===mediaType)
+  lookups.get(e)?.abort();lookups.delete(e);artwork.delete(e);missing.delete(e)
+  Object.assign(e,{tmdbId,mediaType,title:f.title,year:f.year||'',description:f.summary||'',poster:allowedPoster(f.poster),runtime:f.min||local?.min||'',kp:f.kp||local?.kp||'',imdb:f.imdb||local?.imdb||'',upload:'',px:50,py:50})
   edit()
+  if(tmdbId&&!f.book)fetchMetadata(e,true)
  }
  let matches=[],timer,controller
  box.addEventListener('input',e=>{
@@ -90,6 +159,12 @@ export function studio(box,api){
   const event=current(),style=!!el.closest('#styleForm')
   const data=style?config:event
   data[k]=['index','format','px','py','lift','scale'].includes(k)?+el.value:el.value
+  if(k==='poster')showMetadata()
+  if(k==='runtime')box.querySelector('[data-field=min]').placeholder=meetingHint(event)
+  if(k==='title'&&event.tmdbId){
+   lookups.get(event)?.abort();lookups.delete(event);artwork.delete(event);missing.delete(event)
+   event.tmdbId=null;showMetadata()
+  }
   if(k==='index'||k==='title')suggest(e.isComposing)
   if(k==='index'){
    event.time=[1,7].includes(event.index)?'14:00':'16:00'
@@ -106,9 +181,9 @@ export function studio(box,api){
   const file=el.files[0]
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12e6)return say('Нужен JPG, PNG или WebP до 12 МБ.')
   const src=URL.createObjectURL(file);uploads.push(src)
-  ;(k==='upload'?current():config)[k]=src;render()
+  ;(k==='upload'?current():config)[k]=src;if(k==='upload')showMetadata();render()
  })
- box.addEventListener('dispose',()=>{invalidateSearch();uploads.forEach(u=>URL.revokeObjectURL(u));serial++})
+ box.addEventListener('dispose',()=>{invalidateSearch();for(const c of lookups.values())c.abort();lookups.clear();uploads.forEach(u=>URL.revokeObjectURL(u));serial++})
  async function roles(){
   const [candidates,admins]=await Promise.all([api.candidates(),api.admins()])
   const ids=new Set(admins.map(x=>x.uid))
@@ -168,14 +243,17 @@ export function studio(box,api){
   }
  }
  function valid(){
+  if(items.some(e=>e.runtime&&(+e.runtime<=0||+e.runtime>1440)))throw Error('Проверьте хронометраж.')
   if(items.some(e=>!e.title.trim()||!e.date||!e.time||e.min&&(+e.min<=0||+e.min>1440)))throw Error('Проверьте название, дату, время и длительность встреч.')
  }
  async function run(b){
   const d=b.dataset,cmd=d.do
   say('')
   if('pick' in d){active=+d.pick;edit();return}
+  if('cover' in d)return pickPoster(+d.cover)
+  if(cmd==='artwork')return fetchMetadata(current(),false)
   if('local' in d){applyFilm(matches[+d.local]);say('Данные из архива добавлены в афишу.');return}
-  if('movie' in d){applyFilm(results[+d.movie]);say('Данные из TMDB добавлены в афишу.');return}
+  if('movie' in d){applyFilm(results[+d.movie]);say('Данные добавлены в афишу.');return}
   if(d.grant){
    if(confirm(b.textContent+' для '+b.previousElementSibling.innerText+'?')){
     await api.grant(d.grant,d.state==='true');await roles()
@@ -188,6 +266,7 @@ export function studio(box,api){
    return
   }
   if(!cmd)return
+  if((cmd.startsWith('out')||cmd==='save'||cmd==='sheet')&&items.some(e=>lookups.has(e)))return say('Дождитесь загрузки данных фильма.')
   if(cmd==='close')return box.close()
   if(cmd==='editor')return edit()
   if(cmd==='plans'||cmd==='roles'){

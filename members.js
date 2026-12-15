@@ -256,7 +256,7 @@ async function openStudio(){
    return fetch('https://kinoclub-etv-tmdb.etv-github.workers.dev/search',{
     method:'POST',mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-    body:JSON.stringify({query,type}),signal:AbortSignal.any([signal,AbortSignal.timeout(19000)])
+    body:JSON.stringify(typeof query==='number'?{tmdbId:query,type}:{query,type}),signal:AbortSignal.any([signal,AbortSignal.timeout(23000)])
    })
   },
   totals:()=>numbers,confirmed:()=>confirmed,

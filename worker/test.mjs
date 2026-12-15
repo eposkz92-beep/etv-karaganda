@@ -58,7 +58,7 @@ test('Only sanitized metadata is returned for both films and TV',async t=>{
   assert.equal(url.searchParams.get('query'),'Кино & фильм')
   assert.equal(opt.headers,undefined)
   if(provider!==200)return new Response('placeholder',{status:provider})
-  return Response.json({results:Array(12).fill({name:'Кино',first_air_date:'2020-01-02',poster_path:'/img.jpg',overview:'Описание',other:'private'})})
+  return Response.json({results:Array(12).fill({id:42,name:'Кино',first_air_date:'2020-01-02',poster_path:'/img.jpg',overview:'Описание',other:'private'})})
  })
  const search=()=>run({headers:{authorization:auth},body:{type,query:'Кино & фильм'}})
  for(type of ['movie','tv']){
@@ -67,7 +67,7 @@ test('Only sanitized metadata is returned for both films and TV',async t=>{
   assert.equal(r.headers.get('Cache-Control'),'no-store')
   const {results}=await r.json()
   assert.equal(results.length,10)
-  assert.deepEqual(results[0],{title:'Кино',year:'2020',poster:'https://image.tmdb.org/t/p/w500/img.jpg',summary:'Описание'})
+  assert.deepEqual(results[0],{tmdbId:42,type,title:'Кино',year:'2020',poster:'https://image.tmdb.org/t/p/w500/img.jpg',summary:'Описание'})
  }
  provider=401
  const r=await search()
@@ -75,4 +75,44 @@ test('Only sanitized metadata is returned for both films and TV',async t=>{
  assert.doesNotMatch(await r.text(),/placeholder/)
  allowed=false
  assert.equal((await search()).status,403)
+})
+
+test('Lookup by TMDB ID returns runtime, distinct posters and both external ratings',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async (url,opt)=>{
+  const u=new URL(url)
+  if(u.hostname==='firestore.googleapis.com')return new Response('{}')
+  assert.equal(opt.headers?.Authorization,undefined)
+  if(u.hostname==='api.themoviedb.org'){
+   assert.equal(u.pathname,'/3/movie/286217')
+   assert.equal(u.searchParams.get('append_to_response'),'external_ids,images')
+   return Response.json({id:286217,runtime:141,vote_average:5.2,
+    external_ids:{wikidata_id:'Q18547944',imdb_id:'tt3659388'},
+    images:{posters:[{file_path:'/en.jpg',iso_639_1:'en'},{file_path:'/ru.jpg',iso_639_1:'ru'},{file_path:'https://example.org/bad.jpg'},{file_path:'/en.jpg'}]}})
+  }
+  assert.equal(u.searchParams.has('api_key'),false)
+  if(u.hostname==='www.wikidata.org'){
+   assert.ok(u.pathname.includes('Q18547944'))
+   return Response.json({P2603:[{value:{content:'841700'}}]})
+  }
+  assert.equal(u.href,'https://rating.kinopoisk.ru/841700.xml')
+  return new Response('<rating><kp_rating num_vote="100">7.775</kp_rating><imdb_rating num_vote="50">8</imdb_rating></rating>')
+ })
+ for(const id of ['1',0,-42,3.5,1e10]){
+  assert.equal((await run({body:{tmdbId:id,type:'movie'}})).status,400)
+ }
+ assert.equal(fetch.mock.callCount(),0)
+ const result=await run({body:{tmdbId:286217,type:'movie'}})
+ assert.equal(result.status,200)
+ assert.deepEqual(await result.json(),{runtime:141,posters:['/ru.jpg','/en.jpg'],kp:7.8,imdb:8,imdbId:'tt3659388'})
+})
+test('Missing ratings stay empty, and provider failures do not hide posters or episode length',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  const u=new URL(url)
+  if(u.hostname==='firestore.googleapis.com')return new Response('{}')
+  if(u.hostname!=='api.themoviedb.org')throw Error('offline')
+  assert.equal(u.pathname,'/3/tv/9')
+  return Response.json({id:9,external_ids:{imdb_id:'tt0000001'},episode_run_time:[55],poster_path:'/tv.jpg',vote_average:7.3})
+ })
+ const r=await run({body:{tmdbId:9,type:'tv'}})
+ assert.deepEqual(await r.json(),{runtime:55,posters:['/tv.jpg'],kp:null,imdb:null,imdbId:'tt0000001'})
 })

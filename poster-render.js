@@ -86,7 +86,7 @@ export function painter(canvas){
      text(when,x+edge,y+edge+icon+font*1.35,width,font,'#fff','Os')
      const yTitle=y+h*(.88-(e.lift||0)/100)
      headline(e.title,x+edge,yTitle,width,Math.min(w*.133,h*.093)*config.scale/100)
-     text([e.year,e.min?e.min+' мин':'',e.kp?'КП '+e.kp:'',e.imdb?'IMDb '+e.imdb:''].filter(Boolean).join('    ·    '),x+edge,y+h*.956,width,font*.62,tone)
+     text([e.year,e.runtime?e.runtime+' мин'+(e.mediaType==='tv'?' / серия':''):'',e.kp?'КП '+e.kp:'',e.imdb?'IMDb '+e.imdb:''].filter(Boolean).join('    ·    '),x+edge,y+h*.956,width,font*.62,tone)
     }
     ctx.restore()
    })

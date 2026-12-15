@@ -348,7 +348,7 @@ function matchesList(x,field){
  return field==='books'?x.views&&x.f.book:field==='views'?x.views&&!x.f.book:field==='wish'?x.wish&&!x.f.book:field==='readLater'?x.wish&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:field==='seen'?x.views:x[field]
 }
 function personalMeta({score,views,f}){
- return (views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText" title="Моя оценка '+num(score/2)+' из 5">★ '+num(score/2)+'</div>':'')
+ return (views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText" title="Оценка '+num(score/2)+' из 5">★ '+num(score/2)+'</div>':'')
 }
 function grid(rows,dated=false){
  return rows.length?'<div class="grid">'+rows.map((row,i)=>'<div class="shelfItem">'+card(row.f,i,1,!dated,!person)+'<div class="personalMeta">'+personalMeta(row)+'</div></div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')
@@ -698,7 +698,7 @@ async function change(cmd,v,index=active,animate=false){
    return
   }
   if(updateLibraryCard(k,cmd))return
-  const focused=document.activeElement?.closest('[data-mark]')
+  const focused=document.activeElement?.closest('[data-mark],.ticket')
   const pos=focused?Array.from($('personal').querySelectorAll('[data-mark]')).indexOf(focused):-1
   page()
   if(focused){

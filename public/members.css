@@ -289,3 +289,4 @@ header #profileLink[aria-current]{box-shadow:0 0 0 3px var(--canvas),0 0 0 5px v
 }
 .shelfItem{position:relative}
 .shelfItem .starsText{position:absolute;left:8px;top:60px;margin:0;z-index:1;padding:4px 9px;border-radius:14px;background:#0b0c10e6;border:1px solid #ffca62b3;color:var(--gold);font:700 13px/1.2 Man,sans-serif;pointer-events:none;box-shadow:0 2px 8px #0006}
+.shelfItem:has(.coverbook) .starsText{top:88px}

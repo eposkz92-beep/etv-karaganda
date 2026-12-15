@@ -32,6 +32,12 @@ try{
  await deny(getDocs(query(collection(g,'etvProfiles'),where('access','==','public'),limit(101))))
  await ok(getDocs(query(collection(g,'etvProfiles'),where('access','==','public'),limit(100))))
  await ok(getDocs(query(collection(a,'etvProfiles'),where('access','in',['public','members']),limit(100))))
+ const history=db=>doc(prof(db),'preferences','recent')
+ await ok(setDoc(history(a),{order:work}));await ok(getDoc(history(a)))
+ await ok(setDoc(history(a),{order:''}));await deny(setDoc(history(a),{order:'other'}))
+ await deny(setDoc(history(a),{order:work.repeat(31)}))
+ for(const x of [b,g,u]){await deny(getDoc(history(x)));await deny(setDoc(history(x),{order:work}));await deny(deleteDoc(history(x)))}
+ await ok(deleteDoc(history(a)))
  const prefs=db=>doc(prof(db),'preferences','views')
  await ok(setDoc(prefs(a),{catalog:'{}'}));await ok(getDoc(prefs(a)))
  await ok(setDoc(prefs(a),{stats:'{}',library:'{}',photos:'{}'},{merge:true}))

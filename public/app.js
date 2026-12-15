@@ -64,13 +64,17 @@ function rating(f,full=false){
  if(f.book)return '';
  let list=[['kp','КП',kpurl(f)],['imdb','IMDb','https://www.imdb.com/title/'+f.imdbId+'/'],['rt','RT','https://www.rottentomatoes.com/'+f.rtLink]];
  return '<span class="scores">'+list.filter(([k])=>full||f[k]!=null).map(([k,label,url])=>{let v=f[k]==null?'—':k==='rt'?f[k]+'%':Number(f[k]).toFixed(1);let body='<span class="'+k+'">'+(full&&k==='rt'?'Rotten Tomatoes':label)+' <strong>'+v+'</strong></span>';return full&&f[k]!=null&&(k!=='imdb'||f.imdbId)?'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+body+'</a>':body}).join('')+'</span>'}
+function planLabel(f,m){
+ if(f.book)return m?.views?'Хочу перечитать':'Хочу прочитать'
+ return m?.views?'Хочу пересмотреть':'Хочу посмотреть'
+}
 function posterTools(f){
  const m=window.etvAccount?.marks?.(f.idx)
  function icon(field,label,path){
   const name=esc(label+' · '+f.title)
   return '<button type="button" data-mark="'+field+'" data-index="'+f.idx+'" aria-label="'+name+'" title="'+name+'" aria-pressed="'+!!m?.[field]+'"><svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg></button>'
  }
- return '<div class="quick">'+icon('views',f.book?'Прочитано':'Просмотрено','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')+icon('wish','В закладках','<path d="M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z"/>')+'</div>'
+ return '<div class="quick">'+icon('views',f.book?'Прочитано':'Просмотрено','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')+icon('wish',planLabel(f,m),'<path d="M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z"/>')+icon('favorite','Любимые','<path d="M12 21 3.8 13C-2 6.7 6 0 12 6.5 18 0 26 6.7 20.2 13Z"/>')+'</div>'
 }
 function card(f,i,count=1,home=false,tools=true){return '<article class="film"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
 feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');

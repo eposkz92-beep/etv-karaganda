@@ -34,7 +34,9 @@ with sync_playwright() as w:
    p.focus(selector);p.keyboard.press('Enter')
    p.wait_for_selector('.half[aria-pressed=true][data-v="'+score+'"]')
    assert p.evaluate('s=>document.activeElement.matches(s)',selector)
+  p.click('#actions [data-v=wish]');p.wait_for_selector('#actions [data-v=wish].on')
   p.click('[data-cmd=toggle][data-v=views]');p.wait_for_selector('[data-cmd=repeat]')
+  assert p.get_attribute('#actions [data-v=wish]','aria-pressed')=='false'
  def sync_check(p,email):
   other=b.new_page(viewport={'width':390,'height':850});other.set_default_timeout(12000)
   other.route('https://**/*',lambda route:route.fulfill(status=200,content_type='application/json',body='{}'))
@@ -57,24 +59,28 @@ with sync_playwright() as w:
   assert other.input_value('#period')==p.input_value('#period')
   for device in [p,other]:
    device.goto(root+'#profile');device.click('[data-v=library]')
-  p.click('#personal [data-v=wish]');p.select_option('#inClub','Книжный клуб')
+  p.click('#personal [data-v=readLater]');p.select_option('#inClub','Книжный клуб')
   other.wait_for_function("document.querySelector('#inClub')?.value==='Книжный клуб'")
-  other.wait_for_selector('#personal [data-v=wish].on')
-  other.click('.who [data-cmd=logout]');other.wait_for_selector('.authCard')
+  other.wait_for_selector('#personal [data-v=readLater].on')
+  other.click('[data-v=settings]');other.click('[data-cmd=logout]');other.wait_for_selector('.authCard')
   assert other.input_value('#query')=='Гость' and other.input_value('#albumSearch')==''
-  login();other.wait_for_selector('#personal [data-v=wish].on')
+  login();other.wait_for_selector('#personal [data-v=readLater].on')
   assert other.input_value('#inClub')=='Книжный клуб' and other.input_value('#albumSearch')=='клуб'
   other.close();p.click('[data-v=mine]');print('Cross-device preferences passed')
  email='sync'+str(random.randrange(1000000000))+'@example.test'
- p=signup('Тест Анна',1440,email);sync_check(p,email);work(p);p.click('[data-cmd=visit]');p.wait_for_selector('[data-cmd=visit].on')
+ p=signup('Тест Анна',1440,email)
+ assert p.is_visible('.welcome') and not p.locator('.numbers,.faces,.who small').count()
+ sync_check(p,email);work(p);p.click('[data-cmd=visit]');p.wait_for_selector('[data-cmd=visit].on')
  p.fill('#thread textarea','Хороший фильм!');p.click('#actions [data-v=favorite]');p.wait_for_selector('#actions [data-v=favorite].on');assert p.input_value('#thread textarea')=='Хороший фильм!';p.click('#thread form button');p.wait_for_selector('article .post');p.keyboard.press('Escape');p.click('#profileLink');p.wait_for_selector('.numbers');print(p.inner_text('.numbers'))
- for i,field in enumerate(['views','score','score','time','books','wish','visits']):
+ p.wait_for_selector('#forYou .film');assert 'Интерстеллар' in p.inner_text('#personal section:first-of-type')
+ assert 'Интерстеллар' not in p.inner_text('#forYou')
+ for i,field in enumerate(['views','books','time','score','visits']):
   p.locator('.numbers button').nth(i).click();p.wait_for_selector('#personal .on[data-v='+field+']')
-  if field not in ['books','wish']:assert 'Интерстеллар' in p.inner_text('#personal')
+  if field!='books':assert 'Интерстеллар' in p.inner_text('#personal')
   if field=='visits':
    p.click('#personal .visitItem');p.wait_for_selector('#actions [data-cmd=visit].on');p.keyboard.press('Escape')
   p.click('[data-v=mine]')
- p.locator('.breakdown button').filter(has_text=' 1 /').first.click()
+ p.locator('.breakdown button').filter(has_text='1 из').first.click()
  assert p.input_value('#inClub') and 'Интерстеллар' in p.inner_text('#personal')
  p.click('#personal [data-v=favorite]')
  original=p.wait_for_selector('#personal .film')
@@ -83,24 +89,27 @@ with sync_playwright() as w:
  p.click('#personal [data-v=wish]');p.wait_for_selector('#personal [data-mark=views][aria-pressed=true]')
  p.click('#personal [data-mark=wish]');p.wait_for_selector('#personal .film',state='detached');p.click('[data-v=mine]')
  q=signup('Тест Иван',390);work(q);q.click('[data-cmd=like]');q.wait_for_selector('[data-cmd=unlike]');q.click('#thread summary');q.fill('#thread details textarea','Тоже понравилось');q.click('#thread details form button');q.wait_for_selector('#thread details .post',state='attached')
- q.keyboard.press('Escape');q.click('#profileLink');q.click('[data-v=people]');q.click('.person:has-text("Тест Анна") [data-cmd=invite]');q.wait_for_selector('[data-cmd=unlink]')
- p.click('[data-v=people]');p.wait_for_selector('.person');assert '100%' in p.inner_text('#personal');p.click('[data-v=friends]');p.click('.person:has-text("Тест Иван") [data-cmd=accept]');p.wait_for_selector('text=Удалить из друзей')
+ q.keyboard.press('Escape');q.click('#profileLink');q.click('[data-v=community]');q.click('.person:has-text("Тест Анна") [data-cmd=invite]');q.wait_for_selector('[data-cmd=unlink]')
+ p.click('[data-v=community]');p.wait_for_selector('.person');assert '100%' in p.inner_text('#personal');p.click('[data-v=requests]');p.click('.person:has-text("Тест Иван") [data-cmd=accept]');p.wait_for_selector('text=Удалить из друзей')
  p.click('[data-v=settings]');p.select_option('[name=access]','private');p.click('form .btn');p.wait_for_selector('.numbers')
  q.click('[data-v=people]');q.wait_for_selector('#personal h2');assert 'Тест Анна' not in q.inner_text('#personal')
  q.click('[data-v=mine]')
  q.goto(root+'#films');q.fill('#query','');q.click('#filterToggle');q.select_option('#club','Книжный клуб');book=q.locator('#cards .film').first
- book.evaluate("(node)=>node.querySelectorAll('[data-mark]').forEach(b=>b.click())")
- book.locator('[data-mark=views][aria-pressed=true]').wait_for();book.locator('[data-mark=wish][aria-pressed=true]').wait_for()
+ book.locator('[data-mark=wish]').click();book.locator('[data-mark=wish][aria-pressed=true]').wait_for()
+ book.evaluate("(node)=>node.querySelectorAll('[data-mark=views],[data-mark=favorite]').forEach(b=>b.click())")
+ book.locator('[data-mark=views][aria-pressed=true]').wait_for();book.locator('[data-mark=wish][aria-pressed=false]').wait_for();book.locator('[data-mark=favorite][aria-pressed=true]').wait_for()
  assert not q.is_visible('#detail')
- book.locator('.filmOpen').click();q.wait_for_selector('#actions [data-v=wish].on');q.wait_for_selector('[data-cmd=repeat]');q.keyboard.press('Escape');q.click('#profileLink');q.wait_for_selector('.numbers');assert '1\nПрочитано' in q.inner_text('.numbers')
- q.reload();q.wait_for_selector('.numbers');q.click('.numbers [data-v=books]');q.wait_for_selector('#personal [data-mark=wish][aria-pressed=true]')
+ book.locator('.filmOpen').click();q.wait_for_selector('#actions [data-v=favorite].on');q.wait_for_selector('[data-cmd=repeat]');q.keyboard.press('Escape');q.click('#profileLink');q.wait_for_selector('.numbers');assert '1\nПрочитано' in q.inner_text('.numbers')
+ q.reload();q.wait_for_selector('.numbers');q.click('.numbers [data-v=books]');q.wait_for_selector('#personal [data-mark=favorite][aria-pressed=true]')
  q.select_option('#inClub','Книжный клуб');q.reload();q.wait_for_selector('#personal .on[data-v=books]')
  assert q.input_value('#inClub')=='Книжный клуб' and q.locator('#personal .film').count()==1
- q.click('[data-v=settings]')
+ q.click('#personal [data-v=readLater]');assert not q.locator('#personal .film').count()
+ q.click('#personal [data-v=favorite]');q.wait_for_selector('#personal .coverbook')
+ q.click('[data-v=settings]');assert not q.locator('[name=avatar]').count()
  with q.expect_download() as info:q.click('[data-cmd=export]')
  assert info.value.suggested_filename=='etv-profile.json'
  q.click('[data-v=mine]')
- p.reload();p.wait_for_selector('.numbers');print('reload',p.inner_text('.numbers'));assert '4,5' in p.inner_text('.numbers')
+ p.reload();p.wait_for_selector('.numbers');print('reload',p.inner_text('.numbers'));assert '4,5' in p.inner_text('.numbers');assert 'Интерстеллар' in p.inner_text('#personal section:first-of-type')
  for tab in [q,p]:
   tab.click('[data-v=settings]');tab.on('dialog',lambda d:d.accept());tab.click('[data-cmd=erase]');tab.wait_for_selector('[data-v=new]')
  print('Two-user checks passed')

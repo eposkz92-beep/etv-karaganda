@@ -1,12 +1,14 @@
 import {initializeApp} from 'firebase/app'
 import {getAuth,GoogleAuthProvider,signInWithPopup,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,onAuthStateChanged,connectAuthEmulator,browserSessionPersistence,setPersistence,deleteUser} from 'firebase/auth'
-import {getFirestore,onSnapshot,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch} from 'firebase/firestore'
+import {getFirestore,onSnapshot,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,limit,setDoc,updateDoc,deleteDoc,deleteField,serverTimestamp,writeBatch,runTransaction} from 'firebase/firestore'
 
 const ui=$('memberUI'),dialogEl=$('detail'),link=$('profileLink')
-const faces=['🎬','🎞️','🍿','🎭','📚','🎥','🌙','🎧']
+const tabs={mine:'Мой профиль',library:'Коллекция',community:'Сообщество'}
+const community={people:'Участники',friends:'Друзья',requests:'Заявки',top:'Рейтинг клуба'}
 const access={public:'Все посетители',members:'Только участники',friends:'Только друзья',private:'Только я'}
-const tabs={mine:'Мой зал',library:'Мои списки',discover:'Для меня',people:'Участники',friends:'Друзья',top:'Рейтинг',settings:'Настройки'}
-const labels={views:'Просмотрено и прочитано',wish:'Закладки',favorite:'Избранное',score:'Оценено',books:'Прочитано',time:'Кино с хронометражем',visits:'Посещения'}
+const labels={time:'С известной длительностью',views:'Просмотрено',wish:'Хочу посмотреть',books:'Прочитано',readLater:'Хочу прочитать',favorite:'Любимые',score:'Мои оценки',visits:'Посещения'}
+const gear='<svg viewBox="0 0 24 24" width="23" height="23" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.8 10 2h4l.5 1.8 2 .95 1.9-.65 2.8 3-1 1.85.7 1.95L23 12l-1 3.6-2 .25-1.4 1.8.35 2.05-3.5 1.85-1.55-1.4h-3.8l-1.55 1.4-3.5-1.85.35-2.05-1.4-1.8-2-.25L1 12l2.1-1.1.7-1.95-1-1.85 2.8-3 1.9.65Z"/><circle cx="12" cy="12" r="3.6"/></svg>'
+let recent=[],previousTab='mine'
 let auth,db,user,profile,people=[],links=[],visits=new Set(),current='mine',list='views',filter='',mode='login',ready=false,busy=false,active=-1,epoch=0,opened=false
 const names=new Map(),works=new Map(),eventKeys=new Map(),keys=new Map()
 const D=(path)=>doc(db,path),P=(id=user.uid)=>D('etvProfiles/'+id),profilePath=()=> 'etvProfiles/'+user.uid
@@ -60,16 +62,22 @@ function loadError(e){
  failure(e)
 }
 let libraryPage=1,preferences=null
+const historyRef=()=>D(profilePath()+'/preferences/recent')
+function historyKeys(doc){
+ const ids=doc.data()?.order
+ return typeof ids==='string'?ids.match(/w[0-9a-f]{24}/g)||[]:[]
+}
 const preferenceRef=()=>D(profilePath()+'/preferences/views')
 const sections=['catalog','photos','stats','library']
 function decodeView(value){
  try{const x=JSON.parse(value);return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch{return {}}
 }
 function rememberLibrary(){
- if(profile&&preferences)preferences.write('library',{current,list,filter,libraryPage})
+ if(profile&&preferences)preferences.write('library',{current:current==='settings'?previousTab:current,list,filter,libraryPage})
 }
 function restoreLibrary(state,initial){
- if(initial)current=typeof state.current==='string'&&Object.hasOwn(tabs,state.current)?state.current:'mine'
+ if(state.filter&&['views','wish'].includes(state.list)&&films.some(f=>f.book&&f.club===state.filter))state={...state,list:state.list==='views'?'books':'readLater'}
+ if(initial)current=typeof state.current==='string'&&(Object.hasOwn(tabs,state.current)||Object.hasOwn(community,state.current))?state.current:'mine'
  list=typeof state.list==='string'&&Object.hasOwn(labels,state.list)?state.list:'views'
  filter=films.some(f=>f.club===state.filter)?state.filter:''
  libraryPage=Number.isSafeInteger(state.libraryPage)&&state.libraryPage>0?state.libraryPage:1
@@ -143,7 +151,7 @@ function startPreferences(snapshot){
 }
 async function session(account){
  if(preferences){preferences.close();preferences=null;useViews(null)}
- const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
+ const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;recent=[];people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
  syncPosters();ui.innerHTML=loading;link.textContent=user?'Кабинет':'Войти'
  if(dialogEl.open&&dialogEl.querySelector('#actions'))dialogEl.close()
  if(user?.emailVerified){
@@ -151,9 +159,9 @@ async function session(account){
   if(seq!==epoch)return
   profile=d.exists()?d.data():null
   if(profile){
-   const [rows,settings]=await Promise.all([readList(profilePath()+'/visits'),getDoc(preferenceRef())])
+   const [rows,settings,history]=await Promise.all([readList(profilePath()+'/visits'),getDoc(preferenceRef()),getDoc(historyRef())])
    if(seq!==epoch)return
-   visits=new Set(rows.map(x=>x.uid));startPreferences(settings)
+   recent=historyKeys(history);visits=new Set(rows.map(x=>x.uid));startPreferences(settings)
   }
  }
  ready=true;syncPosters();if(!profile||location.hash==='#profile')page()
@@ -169,9 +177,9 @@ function authForm(){
  txt('Почта используется для входа и восстановления доступа. Публичный профиль создаётся отдельно. Сеанс действует в этой вкладке.')+action('community','Открытые профили','','textBtn')+'</section>'
 }
 function editor(){
- const p=profile||{nick:'',access:'public',avatar:0}
- return '<section class="authCard"><h2>'+(profile?'Мой профиль':'Создайте профиль')+'</h2><form data-form="profile"><label>Псевдоним<input name="nick" spellcheck="false" required minlength="2" maxlength="32" value="'+esc(p.nick)+'" placeholder="Например, Киноман" autocomplete="off"></label><div class="faces">'+faces.map((x,i)=>'<label><input type="radio" name="avatar" value="'+i+'" '+(i===p.avatar?'checked':'')+'><span>'+x+'</span></label>').join('')+'</div><label>Кто видит профиль и списки<select name="access">'+optionsFor(access,p.access)+'</select></label>'+
- txt('По умолчанию всем видны псевдоним, аватар, ваши оценки, списки и число просмотров. Почта и посещения доступны только вам. Отзывы, комментарии и лайки видны участникам при любой настройке. Не указывайте в них личные данные.')+
+ const p=profile||{nick:'',access:'public'}
+ return '<section class="authCard"><h2>'+(profile?'Настройки профиля':'Создайте профиль')+'</h2><form data-form="profile"><label>Псевдоним<input name="nick" spellcheck="false" required minlength="2" maxlength="32" value="'+esc(p.nick)+'" placeholder="Например, Киноман" autocomplete="off"></label><label>Кто видит профиль и списки<select name="access">'+optionsFor(access,p.access)+'</select></label>'+
+ txt('По умолчанию всем видны псевдоним, ваши оценки, списки и число просмотров. Почта и посещения доступны только вам. Отзывы, комментарии и лайки видны участникам при любой настройке. Не указывайте в них личные данные.')+
  '<button class="btn">Сохранить профиль</button></form><div class="mcRow">'+action('logout','Выйти')+action('export','Скачать данные')+action('erase','Удалить аккаунт','','danger')+'</div>'+txt('Поиск и фильтры синхронизируются между устройствами и видны только вам. Данные аккаунта хранятся в Firebase до удаления. Для удаления потребуется недавний вход. Открытые данные могут быть скопированы другими людьми. После закрытия профиля новая видимость применяется при следующей загрузке другими участниками.')+'</section>'
 }
 function page(){
@@ -179,20 +187,41 @@ function page(){
  if(!user){ui.innerHTML=authForm();if(pending!=null)ui.querySelector('h1').insertAdjacentHTML('afterend',txt('После входа откроется «'+esc(films[pending].title)+'». Выберите отметку в карточке.'));return}
  if(!user.emailVerified){ui.innerHTML='<section class="authCard"><h2>Подтвердите почту</h2>'+txt('Откройте ссылку в письме, затем вернитесь в эту вкладку.')+action('verified','Я подтвердил почту','','on')+action('resend','Повторить отправку')+action('logout','Выйти')+action('erase','Отменить регистрацию','','danger')+'</section>';return}
  if(!profile){ui.innerHTML=editor();return}
- ui.innerHTML='<div class="who"><span>'+faces[profile.avatar]+'</span><div><small>'+esc(access[profile.access])+'</small><h1>'+esc(profile.nick)+'</h1></div>'+action('logout','Выйти')+'</div><div class="mcRow tabs">'+Object.entries(tabs).map(([k,v])=>action('tab',v,k,current===k?'on':'')).join('')+'</div><div id="personal"></div>'
+ const socialTab=Object.hasOwn(community,current)
+ const nav=Object.entries(tabs).map(([k,v])=>action('tab',v,k,current===k||(k==='community'&&socialTab)?'on':'')).join('')
+ ui.innerHTML='<div class="who"><h1>'+esc(profile.nick)+'</h1><button type="button" class="settingsKey" data-cmd="tab" data-v="settings" title="Настройки" aria-label="Настройки" aria-pressed="'+(current==='settings')+'">'+gear+'</button></div><div class="mcRow tabs" role="group" aria-label="Личный кабинет">'+nav+'</div><div id="personal"></div>'
  const panel=$('personal')
  if(current==='settings')panel.innerHTML=editor()
- else if(current==='mine')panel.innerHTML=overview(profile,true)
+ else if(current==='mine'){
+  panel.innerHTML=overview(profile,true)
+  const slot=$('forYou')
+  if(slot){
+   const render=()=>{
+    if(!slot.isConnected||!profile)return
+    const rows=suggestions().slice(0,6)
+    const ids=rows.map(x=>x.f.idx).join(',')
+    if(slot.dataset.rows===ids)return
+    slot.dataset.rows=ids
+    slot.innerHTML=rows.length?'<h2>Рекомендации</h2>'+txt('По любимым работам, высоким оценкам и совпадениям вкусов с участниками.')+grid(rows):txt('Добавьте любимые работы или поставьте оценку от 4 звёзд, чтобы получить рекомендации.')
+   }
+   render()
+   if(!opened&&shelf(profile).some(x=>x.score>=8))loadPeople().then(render).catch(()=>{})
+  }
+ }
  else if(current==='library')library()
- else{panel.innerHTML=loading;social(panel,current).catch(failure)}
+ else{
+  if(!socialTab)current='people'
+  panel.innerHTML='<div class="mcRow listChoices" role="group" aria-label="Сообщество">'+Object.entries(community).map(([k,v])=>action('tab',v,k,current===k?'on':'')).join('')+'</div><div id="socialBody">'+loading+'</div>'
+  social($('socialBody'),current).catch(failure)
+ }
 }
 function shelf(p){return Object.entries(p.shelf).filter(([k])=>works.has(k)).map(([k,m])=>({...m,k,f:works.get(k)}))}
 function entries(p,field,club=''){
  const byClub=club?new Map(films.filter(f=>f.club===club).map(f=>[keys.get(f.idx),f])):works
- return shelf(p).map(x=>({...x,f:byClub.get(x.k)})).filter(x=>x.f&&(field==='books'?x.views&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:x[field]))
+ return shelf(p).map(x=>({...x,f:byClub.get(x.k)})).filter(x=>x.f&&(field==='books'?x.views&&x.f.book:field==='views'?x.views&&!x.f.book:field==='wish'?x.wish&&!x.f.book:field==='readLater'?x.wish&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:field==='seen'?x.views:x[field]))
 }
-function personalMeta({favorite,score,views,f}){
- return (favorite?'<div class="starsText">♥ Избранное</div>':'')+(views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')
+function personalMeta({score,views,f}){
+ return (views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')
 }
 function grid(rows){
  return rows.length?'<div class="grid">'+rows.map((row,i)=>'<div>'+card(row.f,i,1,true,!person)+'<div class="personalMeta">'+personalMeta(row)+'</div></div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')
@@ -213,16 +242,34 @@ function most(arr){const counter=new Map();for(const x of arr.filter(Boolean))co
 function overview(p,self){
  const all=shelf(p),seen=all.filter(x=>x.views),scored=all.filter(x=>x.score).sort((a,b)=>b.score-a.score),watched=seen.filter(x=>!x.f.book)
  const withTime=watched.filter(x=>x.f.min),hours=withTime.reduce((n,x)=>n+x.f.min*x.views,0)/60
- const stats=[chip(seen.length,'Произведений','views'),chip(scored.length,'Оценок','score'),chip(scored.length?num(scored.reduce((n,x)=>n+x.score,0)/2/scored.length):'—','Средняя из 5','score'),chip(num(hours),'Часов кино','time'),chip(seen.length-watched.length,'Прочитано','books'),chip(all.filter(x=>x.wish).length,'Закладки','wish')]
- if(self)stats.push(chip(new Set(films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>f.date)).size,'Дней в клубе','visits'))
+ const days=new Set(films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>f.date)).size
+ const average=scored.length?num(scored.reduce((n,x)=>n+x.score,0)/2/scored.length):'—'
+ const stats=[chip(watched.length,'Просмотрено','views'),chip(seen.length-watched.length,'Прочитано','books'),chip(num(hours),'Часов кино','time'),chip(average,'Средняя из 5','score')]
+ if(self)stats.push(chip(days,'Дней в клубе','visits'))
  const goals=[['Первый кадр',watched.length,1],['Киноман',watched.length,100],['Легенда клуба',watched.length,500],['Критик',scored.length,100],['Книголюб',seen.length-watched.length,25],['Кинопутешественник',new Set(watched.flatMap(x=>x.f.countries)).size,30],['Выживший',watched.filter(x=>x.f.club==='Хоррор-клуб').length,30]]
- const empty=self&&!all.length&&!visits.size
- const first=empty?'<div class="firstWork"><p>Начните с фильма или книги. Отметьте знакомые произведения галочкой, а интересные добавьте в закладки.</p><a href="#films" class="btn">В каталог</a></div>':''
- return first+'<div class="numbers">'+stats.join('')+'</div>'+txt('Время рассчитано по известной длительности с учётом повторов. Произведений с хронометражем: '+withTime.length+'.')+
- '<div class="mcRow">'+(self&&!empty?'<a href="#films" class="btn">В каталог</a>':'')+action('list','Избранное','favorite')+action('list','Закладки','wish')+action('list','Просмотрено и прочитано','views')+'</div>'+
- '<h2>Вкусы</h2>'+txt('Чаще всего в коллекции · '+esc(most(watched.flatMap(x=>x.f.genres)))+' · '+esc(most(watched.map(x=>x.f.dir))))+
- '<div class="breakdown">'+uniq(films.map(f=>f.club)).map(c=>{const total=new Set(films.filter(f=>f.club===c).map(f=>keys.get(f.idx))),count=seen.filter(x=>total.has(x.k)).length;return '<button type="button" data-cmd="clubList" data-v="'+esc(c)+'">'+esc(c)+' · '+count+' / '+total.size+'<progress aria-label="'+esc(c)+'" max="'+total.size+'" value="'+count+'"></progress></button>'}).join('')+'</div>'+
- '<h2>Достижения</h2><div class="badges">'+goals.map(([label,v,goal])=>'<span class="'+(v>=goal?'earned':'')+'">'+(v>=goal?'★ ':'')+label+' · '+Math.min(goal,v)+'/'+goal+'</span>').join('')+'</div><h2>Высшие оценки</h2>'+grid(scored.slice(0,10))
+ if(!all.length&&(!self||!visits.size))return self?
+  '<section class="welcome"><h2>С чего начнём?</h2><p>Выберите фильм или книгу в каталоге. Галочка отмечает просмотренное или прочитанное, закладка сохраняет на потом, а сердце добавляет в любимые.</p><a href="#films" class="btn">Открыть каталог</a></section>':txt('В коллекции пока нет работ.')
+ const pending=all.filter(x=>x.wish||x.favorite).slice(0,6)
+ const latest=self?recent.map(k=>all.find(x=>x.k===k&&x.views&&!x.f.book)).filter(Boolean).slice(0,6):[]
+ const clubs=uniq(films.map(f=>f.club)).map(c=>{
+  const total=new Set(films.filter(f=>f.club===c).map(f=>keys.get(f.idx)))
+  return {c,total:total.size,count:seen.filter(x=>total.has(x.k)).length}
+ }).filter(row=>row.count).sort((a,b)=>b.count-a.count)
+ const chart=clubs.map(({c,total,count})=>'<button type="button" data-cmd="clubList" data-v="'+esc(c)+'"><span>'+esc(c)+'</span><b>'+count+' из '+total+'</b><i><i style="--share:'+count/total+'"></i></i></button>').join('')
+ const genres=most(watched.flatMap(x=>x.f.genres)),director=most(watched.map(x=>x.f.dir))
+ const tastes=[genres!=='—'?genres:'',director!=='—'?director:''].filter(Boolean).join(' · ')
+ const ratings=Array.from({length:5},(_,i)=>scored.filter(x=>Math.ceil(x.score/2)===i+1).length)
+ const histogram=ratings.map((n,i)=>'<span><b>'+n+'</b><i style="--share:'+n/Math.max(...ratings,1)+'"></i><small>'+num(i+0.5)+'–'+(i+1)+'</small></span>').join('')
+ const shelfLinks=self?'':'<div class="mcRow">'+Object.entries(labels).filter(([k])=>k!=='visits'&&k!=='time').map(([k,v])=>action('list',k==='score'?'Оценки':v,k)).join('')+'</div>'
+ return (seen.length||scored.length||(self&&visits.size)?'<div class="numbers">'+stats.join('')+'</div>':'')+shelfLinks+
+  (latest.length?'<section class="recentWorks"><h2>Недавно просмотрено</h2>'+grid(latest)+(latest.length>2?action('list','Все просмотренные','views','textBtn'):'')+'</section>':!seen.length&&pending.length?'<section><h2>В коллекции</h2>'+grid(pending)+'</section>':'')+
+  (self?'<section id="forYou"></section>':'')+
+  (clubs.length||scored.length?'<div class="profileCharts">'+
+   (clubs.length?'<section><h2>По клубам</h2><div class="breakdown">'+chart+'</div>'+(tastes?txt('Чаще всего · '+esc(tastes)):'')+'</section>':'')+
+   (scored.length?'<section><h2>Распределение оценок</h2><button type="button" data-cmd="list" data-v="score" class="ratingPlot" title="Открыть список оценок">'+histogram+'</button>'+txt('Всего оценок · '+scored.length+'. Нажмите на график, чтобы открыть список.')+'</section>':'')+'</div>':'')+
+  (withTime.length?txt('Часы кино учитывают повторы и только работы с известной длительностью ('+withTime.length+').'):'')+
+  (seen.length||scored.length?'<details class="awards"><summary>Достижения · '+goals.filter(([,v,g])=>v>=g).length+' из '+goals.length+'</summary><div class="badges">'+goals.map(([label,v,goal])=>'<span class="'+(v>=goal?'earned':'')+'">'+(v>=goal?'★ ':'')+label+' · '+Math.min(goal,v)+'/'+goal+'</span>').join('')+'</div></details>':'')+
+  (!self&&scored.length?'<h2>Высшие оценки</h2>'+grid(scored.slice(0,6)):'')
 }
 // Only the active page creates poster elements or requests images.
 function pagedCollection(box,rows,render,own=false){
@@ -261,10 +308,14 @@ function pagedCollection(box,rows,render,own=false){
 }
 function library(){
  const box=$('personal')
- box.innerHTML='<div class="mcRow listChoices" role="group" aria-label="Мои списки">'+Object.entries(labels).map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(uniq(films.map(x=>x.club)).map(x=>[x,x])),filter)+'</select></div>'
+ const books=['books','readLater'].includes(list),movies=['views','wish','time'].includes(list)
+ const clubs=uniq(films.filter(f=>books?f.book:movies?!f.book:true).map(f=>f.club))
+ if(!clubs.includes(filter))filter=''
+ box.innerHTML='<div class="mcRow listChoices" role="group" aria-label="Коллекция">'+Object.entries(labels).filter(([k])=>k!=='time'||list==='time').map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(clubs.map(x=>[x,x])),filter)+'</select></div>'
  const data=list==='visits'?films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>({f})):entries(profile,list,filter)
  const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
- pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)
+ if(!rows.length)box.insertAdjacentHTML('beforeend','<div class="collectionEmpty">'+txt(filter?'В этом клубе пока нет подходящих записей.':({wish:'Сохраните фильм на потом кнопкой с закладкой.',readLater:'Выберите закладку на обложке книги, которую хотите прочитать.',favorite:'Нажмите на сердце, чтобы добавить любимый фильм или книгу.',score:'Оцените фильм или книгу в карточке.',visits:'Откройте карточку и отметьте дату встречи, на которой вы были.',views:'Отметьте просмотренный фильм галочкой на постере.',books:'Отметьте прочитанную книгу галочкой на обложке.'})[list])+'<a href="#films" class="btn">В каталог</a></div>')
+ else pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)
  $('inClub').onchange=e=>{filter=e.target.value;libraryPage=1;rememberLibrary();library();$('inClub').focus({preventScroll:true})}
 }
 
@@ -291,11 +342,11 @@ function relation(id){
  if(!profile||id===user.uid)return ''
  const r=links.find(x=>x.other===id)
  if(!r)return action('invite','Добавить в друзья',id)
- return (r.state==='pending'&&r.receiver===user.uid?action('accept','Принять',r.uid,'on'):'')+action('unlink',r.state==='friends'?'Удалить из друзей':r.sender===user.uid?'Отменить заявку':'Отклонить',r.uid)
+ return (r.state==='pending'?'<span class="requestKind">'+(r.receiver===user.uid?'Входящая заявка':'Заявка отправлена')+'</span>':'')+(r.state==='pending'&&r.receiver===user.uid?action('accept','Принять',r.uid,'on'):'')+action('unlink',r.state==='friends'?'Удалить из друзей':r.sender===user.uid?'Отменить заявку':'Отклонить',r.uid)
 }
 function personRow(id){
  const p=people.find(x=>x.uid===id)
- return '<div class="person"><div>'+(p?action('person',faces[p.avatar]+' '+esc(p.nick),id,'textBtn'):'Закрытый профиль')+(p&&profile?txt(match(p)):'')+'</div><div class="mcRow">'+relation(id)+'</div></div>'
+ return '<div class="person"><div>'+(p?action('person',esc(p.nick),id,'textBtn'):'Закрытый профиль')+(p&&profile?txt(match(p)):'')+'</div><div class="mcRow">'+relation(id)+'</div></div>'
 }
 function clubScores(){
  const table=new Map()
@@ -305,42 +356,46 @@ function clubScores(){
  return [...table].map(([k,v])=>({...v,k,average:v.sum/v.n})).sort((a,b)=>b.average-a.average||b.n-a.n)
 }
 function suggestions(){
- const mine=shelf(profile),liked=mine.filter(x=>x.favorite||x.score>=8)
+ const liked=shelf(profile).filter(x=>x.favorite||x.score>=8)
  const points=new Map()
  function add(k,n){points.set(k,(points.get(k)||0)+n)}
+ const authors=new Map(),genres=new Map()
+ for(const {f} of liked){
+  if(f.dir)authors.set(f.dir,(authors.get(f.dir)||0)+4)
+  for(const g of f.genres)genres.set(g,(genres.get(g)||0)+1)
+ }
  for(const [k,f] of works){
-  for(const row of liked){
-   if(row.f.dir&&row.f.dir===f.dir)add(k,4)
-   add(k,f.genres.filter(g=>row.f.genres.includes(g)).length)
-  }
+  const weight=f.genres.reduce((n,g)=>n+(genres.get(g)||0),authors.get(f.dir)||0)
+  if(weight)add(k,weight)
  }
  for(const p of people.filter(p=>p.uid!==user.uid)){
   const items=shelf(p)
   const similar=items.filter(x=>x.score>=8&&profile.shelf[x.k]?.score>=8).length
   if(similar)for(const x of items)if(x.score>=8)add(x.k,similar*3)
  }
- return [...points].filter(([k,n])=>n>0&&!profile.shelf[k]?.views&&!profile.shelf[k]?.score).sort((a,b)=>b[1]-a[1]).slice(0,18).map(([k])=>({f:works.get(k)}))
+ return [...points].filter(([k,n])=>n>0&&!profile.shelf[k]?.views&&!profile.shelf[k]?.score&&!profile.shelf[k]?.favorite).sort((a,b)=>b[1]-a[1]).slice(0,18).map(([k])=>({f:works.get(k)}))
 }
 async function social(panel,which){
  await loadPeople()
  if(!panel.isConnected)return
+ const pendingCount=links.filter(x=>x.state==='pending'&&x.receiver===user?.uid).length
+ const requestTab=ui.querySelector('[data-v="requests"]')
+ if(requestTab)requestTab.textContent=pendingCount?'Заявки · '+pendingCount:'Заявки'
  if(which==='top'){
   const scores=clubScores()
   panel.innerHTML='<h2>Рейтинг клуба</h2>'+txt('Учитываются оценки открытых профилей и профилей для участников в текущей выборке до 100 человек. Один голос от участника на произведение.')+(scores.length?'':txt('Оценок пока нет.'))
   if(scores.length)pagedCollection(panel,scores,part=>part.map(x=>action('work','★ '+num(x.average)+' · '+esc(x.f.title)+' · голосов: '+x.n,x.f.idx,'visitItem')).join(''))
- }else if(which==='discover'){
-  const rec=suggestions()
-  panel.innerHTML='<h2>Вам может понравиться</h2>'+txt('По жанрам, авторам и общим высоким оценкам с другими участниками. Подборка только из архива клуба.')+(rec.length?grid(rec):txt('Добавьте произведение в избранное или поставьте ему хотя бы четыре звезды.'))
  }else{
-  const ids=which==='friends'?links.map(x=>x.other):people.map(x=>x.uid).filter(x=>x!==user?.uid)
-  panel.innerHTML='<h2>'+(which==='friends'?'Друзья и заявки':'Участники')+'</h2>'+(!profile?action('mode','Ко входу','login'):'')+(ids.length?uniq(ids).map(personRow).join(''):txt('Здесь пока никого нет.'))
+  const ids=which==='people'?people.map(x=>x.uid).filter(x=>x!==user?.uid):links.filter(x=>x.state===(which==='requests'?'pending':'friends')).map(x=>x.other)
+  const empty={people:'Пока нет доступных профилей.',friends:'Найдите знакомых в разделе «Участники» и отправьте заявку.',requests:'Новых и отправленных заявок нет.'}
+  panel.innerHTML='<h2>'+community[which]+'</h2>'+(!profile?action('mode','Ко входу','login'):'')+(ids.length?uniq(ids).map(personRow).join(''):txt(empty[which]))
  }
 }
 let person=null
 function displayPerson(id,field,club=''){
  person=people.find(x=>x.uid===id);if(!person)return
  const box=$('personal')
- box.innerHTML=(field?action('person','К профилю',id):action('back','Вернуться'))+'<h2>'+faces[person.avatar]+' '+esc(person.nick)+'</h2>'+(profile?txt(match(person)):'')+'<div class="mcRow">'+relation(id)+'</div>'+(field?'<h2>'+labels[field]+(club?' · '+esc(club):'')+'</h2>':overview(person,false))
+ box.innerHTML=(field?action('person','К профилю',id):action('back','Вернуться'))+'<h2>'+esc(person.nick)+'</h2>'+(profile?txt(match(person)):'')+'<div class="mcRow">'+relation(id)+'</div>'+(field?'<h2>'+(field==='seen'?'Просмотрено и прочитано':field==='score'?'Оценки':labels[field])+(club?' · '+esc(club):'')+'</h2>':overview(person,false))
  if(field)pagedCollection(box,entries(person,field,club),grid)
  box.scrollIntoView({block:'start'})
 }
@@ -371,7 +426,7 @@ function item(i,thread){
  const star=Array.from({length:10},(_,i)=>'<button type="button" class="half '+(i<m.score?'gold':'')+'" title="'+num((i+1)/2)+' из 5" aria-label="'+num((i+1)/2)+' из 5" aria-pressed="'+(m.score===i+1)+'" data-cmd="rate" data-v="'+(i+1)+'"><span aria-hidden="true">★</span></button>').join('')
  const eventsForWork=films.filter(x=>keys.get(x.idx)===k)
  root.innerHTML='<h3>Моя оценка</h3><div class="mcRow"><div class="starBar" role="group" aria-label="Оценка от половины до пяти звёзд">'+star+'</div></div><div class="mcRow scoreStep">'+action('adjust','−',-1)+'<output>'+(m.score?num(m.score/2)+' из 5':'Без оценки')+'</output>'+action('adjust','+',1)+(m.score?action('rate','Сбросить',0,'textBtn'):'')+'</div><div id="clubScore"></div><div class="mcRow">'+
-  action('toggle',f.book?'Прочитано':'Просмотрено','views',m.views?'on':'')+action('toggle','♥ Избранное','favorite',m.favorite?'on':'')+action('toggle',m.wish?'В закладках':'В закладки','wish',m.wish?'on':'')+'</div>'+
+  action('toggle',f.book?'Прочитано':'Просмотрено','views',m.views?'on':'')+action('toggle','♥ Любимые','favorite',m.favorite?'on':'')+action('toggle',planLabel(f,m),'wish',m.wish?'on':'')+'</div>'+
   (m.views?'<div class="mcRow">'+action('repeat','−',-1)+'<span>'+(f.book?'Прочтений':'Просмотров')+' · '+m.views+'</span>'+action('repeat','+',1)+'</div>':'')+
   '<h3>Я был на встрече</h3>'+txt('Эти отметки видите только вы.')+'<div class="mcRow">'+eventsForWork.map(x=>action('visit',(visits.has(eventKeys.get(x.idx))?'✓ ':'')+dateText(x.date)+(eventsForWork.length>1?' · '+esc(x.club):''),x.idx,visits.has(eventKeys.get(x.idx))?'on':'')).join('')+'</div><section id="thread">'+loading+'</section>'
  for(const button of root.querySelectorAll('[data-cmd=adjust],[data-cmd=repeat]')){
@@ -390,7 +445,12 @@ function item(i,thread){
 const marks=i=>profile?.shelf[keys.get(i)]
 function syncPosters(animate=false){
  for(const b of document.querySelectorAll('[data-mark]')){
-  const pressed=!!marks(+b.dataset.index)?.[b.dataset.mark]
+  const row=marks(+b.dataset.index)
+  if(b.dataset.mark==='wish'){
+   const f=films[+b.dataset.index],label=planLabel(f,row)+' · '+f.title
+   if(b.title!==label){b.title=label;b.setAttribute('aria-label',label)}
+  }
+  const pressed=!!row?.[b.dataset.mark]
   if(b.getAttribute('aria-pressed')===String(pressed))continue
   b.setAttribute('aria-pressed',pressed)
   b.classList.toggle('saved',pressed&&animate&&!b.closest('[hidden]'))
@@ -420,8 +480,22 @@ async function change(cmd,v,index=active,animate=false){
   if(cmd==='toggle'&&v==='views'&&m.views>1&&!confirm('Снять отметку и сбросить повторы ('+m.views+')?'))return
   if(cmd==='toggle'){if(v==='views')m.views=m.views?0:1;else m[v]=!m[v]}
   if(cmd==='repeat')m.views=Math.max(0,Math.min(999,m.views+Number(v)))
+  const prev=profile.shelf[k]?.views||0
+  if(m.views>prev)m.wish=false
   const keep=Object.values(m).some(Boolean)
-  await updateDoc(P(),{['shelf.'+k]:keep?m:deleteField(),last:k,changed:serverTimestamp()})
+  const patch={['shelf.'+k]:keep?m:deleteField(),last:k,changed:serverTimestamp()}
+  if(!films[index].book&&m.views!==prev&&(m.views>prev||!m.views)){
+   const ref=historyRef(),owner=P()
+   const order=await runTransaction(db,async tx=>{
+    const next=historyKeys(await tx.get(ref)).filter(id=>id!==k)
+    if(m.views)next.unshift(k)
+    const latest=next.slice(0,30)
+    tx.update(owner,patch)
+    tx.set(ref,{order:latest.join('')})
+    return latest
+   })
+   if(seq===epoch)recent=order
+  }else await updateDoc(P(),patch)
   if(seq!==epoch)return
   if(keep)profile.shelf[k]=m;else delete profile.shelf[k]
   const mine=people.find(p=>p.uid===user.uid);if(mine)mine.shelf=profile.shelf
@@ -455,7 +529,7 @@ async function change(cmd,v,index=active,animate=false){
 async function accountData(){
  const peopleRefs=['sender','receiver'].map(k=>readList('etvLinks',where(k,'==',user.uid)))
  const [posts,likes,myVisits,outgoing,incoming]=await Promise.all([ownList('etvPosts'),ownList('etvLikes'),readList(profilePath()+'/visits'),...peopleRefs])
- return {profile,posts,likes,visits:myVisits,links:[...outgoing,...incoming]}
+ return {profile,recent,posts,likes,visits:myVisits,links:[...outgoing,...incoming]}
 }
 async function manage(cmd){
  if(cmd==='erase'){
@@ -471,7 +545,7 @@ async function manage(cmd){
   const anchor=document.createElement('a');anchor.href=url;anchor.download='etv-profile.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),4000);return
  }
  preferences?.close(true)
- const refs=[...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),preferenceRef(),P()]
+ const refs=[historyRef(),...d.posts.map(x=>D('etvPosts/'+x.uid)),...d.likes.map(x=>D('etvLikes/'+x.uid)),...d.visits.map(x=>D(profilePath()+'/visits/'+x.uid)),...d.links.map(x=>D('etvLinks/'+x.uid)),preferenceRef(),P()]
  for(let i=0;i<refs.length;i+=200){const batch=writeBatch(db);refs.slice(i,i+200).forEach(ref=>batch.delete(ref));await batch.commit()}
  profile=null;try{await deleteUser(user)}catch(e){await session(auth.currentUser);throw e}
 }
@@ -487,19 +561,28 @@ async function command(cmd,v){
  if(cmd==='person'){displayPerson(v);return}
  if(cmd==='back'){person=null;return profile?page():command('community')}
  if(cmd==='clubList'){
-  if(person)return displayPerson(person.uid,'views',v)
-  current='library';list='views';filter=v;libraryPage=1;rememberLibrary();page();$('personal').scrollIntoView();return
+  if(person)return displayPerson(person.uid,'seen',v)
+  current='library';list=films.some(f=>f.club===v&&f.book)?'books':'views';filter=v;libraryPage=1;rememberLibrary();page();$('personal').scrollIntoView();return
  }
  if(cmd==='list'&&person){displayPerson(person.uid,v);return}
  if(user&&(cmd==='erase'||cmd==='export'))return manage(cmd)
  if(!profile)return
- if(cmd==='tab'||cmd==='list'){person=null;current=cmd==='tab'?v:'library';if(cmd==='list'){list=v;filter='';libraryPage=1}rememberLibrary();page();if(cmd==='list')$('personal').scrollIntoView();return}
+ if(cmd==='tab'||cmd==='list'){
+  if(current!=='settings')previousTab=current
+  person=null
+  current=cmd==='tab'?(v==='community'?'people':v):'library'
+  if(cmd==='list'){list=v;filter='';libraryPage=1}
+  rememberLibrary();page()
+  if(cmd==='list')$('personal').scrollIntoView()
+  if(current==='mine'&&allowMotion())$('personal').classList.add('chartIntro')
+  return
+ }
  if(cmd==='work'){details(+v);return}
  if(cmd==='invite'||cmd==='accept'||cmd==='unlink'){
   if(cmd==='invite')await setDoc(D('etvLinks/'+user.uid+':'+v),{sender:user.uid,receiver:v,state:'pending'})
   if(cmd==='accept')await updateDoc(D('etvLinks/'+v),{state:'friends'})
   if(cmd==='unlink')await deleteDoc(D('etvLinks/'+v))
-  person=null;current='friends';rememberLibrary();page();return
+  person=null;current=cmd==='invite'?'requests':cmd==='accept'?'friends':current;rememberLibrary();page();return
  }
 
  if(cmd==='removePost'||cmd==='like'||cmd==='unlike'){
@@ -522,7 +605,8 @@ async function submit(form){
  if(kind==='profile'){
   const nick=d.nick.trim()
   if(!/^[a-zA-Zа-яА-ЯёЁӘәҒғҚқҢңӨөҰұҮүҺһІі0-9 _.-]{2,32}$/.test(nick))return warn('Псевдоним от 2 до 32 символов. Подойдут буквы, цифры, пробел, точка, дефис и подчёркивание.')
-  const config={nick,access:d.access,avatar:Number(d.avatar),changed:serverTimestamp()}
+  const config={nick,access:d.access,changed:serverTimestamp()}
+  if(profile&&'avatar' in profile)config.avatar=deleteField()
   if(profile)await updateDoc(P(),config);else await setDoc(P(),{...config,last:'',shelf:{}})
   current='mine';person=null;rememberLibrary();await session(user);return
  }

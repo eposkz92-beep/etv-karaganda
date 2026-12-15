@@ -273,3 +273,15 @@ header #profileLink[aria-current]{box-shadow:0 0 0 3px var(--canvas),0 0 0 5px v
  .ticket span{transition:transform .14s cubic-bezier(.22,1,.36,1),background-color .14s cubic-bezier(.22,1,.36,1)}
  .ticket:active:not(:focus-visible) span{transform:scale(.96)}
 }
+#myTotals{margin-top:24px}
+.totalHeading{display:flex;align-items:baseline;gap:12px;font-size:17px;font-weight:700;margin-bottom:10px}
+.totalHeading span{color:#c4c4cc;font-weight:500;font-size:13px}
+.totalGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:6px;background:#111319e8;border:1px solid #ffffff24;border-radius:16px}
+.totalGrid button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;border-radius:10px;padding:10px clamp(8px,1.4vw,28px);color:#dedee3;font-size:14px;transition:background .18s}
+.totalGrid button:hover,.totalGrid button:focus-visible{background:#ffffff12;color:white}
+.totalGrid strong{font:700 clamp(23px,2vw,32px)/1.2 Man;color:var(--gold);font-variant-numeric:tabular-nums}
+@media(max-width:900px){
+ .totalGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:4px}
+ .totalGrid button{align-items:center;font-size:clamp(11px,3vw,14px);padding:8px 0}
+ .totalGrid button:nth-child(-n+3){border-bottom:1px solid #ffffff17;border-radius:8px 8px 0 0}
+}

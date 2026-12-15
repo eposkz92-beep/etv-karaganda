@@ -218,7 +218,10 @@ function page(){
 function shelf(p){return Object.entries(p.shelf).filter(([k])=>works.has(k)).map(([k,m])=>({...m,k,f:works.get(k)}))}
 function entries(p,field,club=''){
  const byClub=club?new Map(films.filter(f=>f.club===club).map(f=>[keys.get(f.idx),f])):works
- return shelf(p).map(x=>({...x,f:byClub.get(x.k)})).filter(x=>x.f&&(field==='books'?x.views&&x.f.book:field==='views'?x.views&&!x.f.book:field==='wish'?x.wish&&!x.f.book:field==='readLater'?x.wish&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:field==='seen'?x.views:x[field]))
+ return shelf(p).map(x=>({...x,f:byClub.get(x.k)})).filter(x=>x.f&&matchesList(x,field))
+}
+function matchesList(x,field){
+ return field==='books'?x.views&&x.f.book:field==='views'?x.views&&!x.f.book:field==='wish'?x.wish&&!x.f.book:field==='readLater'?x.wish&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:field==='seen'?x.views:x[field]
 }
 function personalMeta({score,views,f}){
  return (views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')
@@ -242,7 +245,7 @@ function most(arr){const counter=new Map();for(const x of arr.filter(Boolean))co
 function overview(p,self){
  const all=shelf(p),seen=all.filter(x=>x.views),scored=all.filter(x=>x.score).sort((a,b)=>b.score-a.score),watched=seen.filter(x=>!x.f.book)
  const withTime=watched.filter(x=>x.f.min),hours=withTime.reduce((n,x)=>n+x.f.min*x.views,0)/60
- const days=new Set(films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>f.date)).size
+ const days=new Set(visitedEvents().map(f=>f.date)).size
  const average=scored.length?num(scored.reduce((n,x)=>n+x.score,0)/2/scored.length):'—'
  const stats=[chip(watched.length,'Просмотрено','views'),chip(seen.length-watched.length,'Прочитано','books'),chip(num(hours),'Часов кино','time'),chip(average,'Средняя из 5','score')]
  if(self)stats.push(chip(days,'Дней в клубе','visits'))
@@ -312,7 +315,7 @@ function library(){
  const clubs=uniq(films.filter(f=>books?f.book:movies?!f.book:true).map(f=>f.club))
  if(!clubs.includes(filter))filter=''
  box.innerHTML='<div class="mcRow listChoices" role="group" aria-label="Коллекция">'+Object.entries(labels).filter(([k])=>k!=='time'||list==='time').map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(clubs.map(x=>[x,x])),filter)+'</select></div>'
- const data=list==='visits'?films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>({f})):entries(profile,list,filter)
+ const data=list==='visits'?visitedEvents().map(f=>({f})):entries(profile,list,filter)
  const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
  if(!rows.length)box.insertAdjacentHTML('beforeend','<div class="collectionEmpty">'+txt(filter?'В этом клубе пока нет подходящих записей.':({wish:'Сохраните фильм на потом кнопкой с закладкой.',readLater:'Выберите закладку на обложке книги, которую хотите прочитать.',favorite:'Нажмите на сердце, чтобы добавить любимый фильм или книгу.',score:'Оцените фильм или книгу в карточке.',visits:'Откройте карточку и отметьте дату встречи, на которой вы были.',views:'Отметьте просмотренный фильм галочкой на постере.',books:'Отметьте прочитанную книгу галочкой на обложке.'})[list])+'<a href="#films" class="btn">В каталог</a></div>')
  else pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)
@@ -468,7 +471,30 @@ function chooseVisit(button){
  dialog('<section id="visitDates"><h2>'+esc(films[index].title)+'</h2>'+txt('Отметьте встречи, которые вы посещали. Эти даты видите только вы.')+dates.join('')+'<button type="button" class="btn" data-site="close">Готово</button></section>')
  syncAttendance()
 }
+const visitedEvents=()=>films.filter(f=>attended(f.idx))
+const counters={views:'Просмотрено',visits:'Посещения',wish:'В планах',score:'Оценено',favorite:'Любимые',books:'Прочитано'}
+function syncTotals(){
+ const box=$('myTotals')
+ if(!box)return
+ box.hidden=!profile||!ready
+ if(box.hidden){box.replaceChildren();return}
+ if(!box.childElementCount){
+  box.innerHTML='<div class="totalHeading">Мои итоги <span>За всё время</span></div><div class="totalGrid" aria-live="polite">'+
+   Object.entries(counters).map(([key,label])=>'<button data-total="'+key+'" title="'+labels[key]+'"><strong></strong><span>'+label+'</span></button>').join('')+'</div>'
+ }
+ const rows=shelf(profile)
+ for(const button of box.querySelectorAll('[data-total]')){
+  const key=button.dataset.total
+  const count=key==='visits'?visitedEvents().length:rows.filter(row=>matchesList(row,key)).length
+  const value=button.querySelector('strong'),next=fmt(count)
+  if(value.textContent===next)continue
+  const changed=value.textContent!==''
+  value.textContent=next
+  if(changed&&allowMotion()&&!$('films').hidden)value.animate([{transform:'translateY(3px)',opacity:.5},{transform:'none',opacity:1}],{duration:200})
+ }
+}
 function syncPosters(animate=false){
+ syncTotals()
  syncAttendance()
  for(const b of document.querySelectorAll('[data-mark]')){
   const row=marks(+b.dataset.index)
@@ -527,7 +553,7 @@ async function change(cmd,v,index=active,animate=false){
   const mine=people.find(p=>p.uid===user.uid);if(mine)mine.shelf=profile.shelf
  }
  if(seq!==epoch)return
- if(cmd==='visit')syncAttendance()
+ if(cmd==='visit'){syncAttendance();syncTotals()}
  else syncPosters(animate&&allowMotion())
  if(dialogEl.open&&dialogEl.querySelector('#actions')&&keys.get(active)===k){
   const focus=document.activeElement,top=dialogEl.scrollTop
@@ -543,7 +569,7 @@ async function change(cmd,v,index=active,animate=false){
  if(location.hash==='#profile'&&!person&&['mine','library','discover','top'].includes(current)){
   if(cmd==='visit'&&current==='mine'&&$('personal').querySelector('.numbers')){
    const value=$('personal').querySelector('.numbers [data-v=visits] strong')
-   if(value)value.textContent=new Set(films.filter(f=>attended(f.idx)).map(f=>f.date)).size
+   if(value)value.textContent=new Set(visitedEvents().map(f=>f.date)).size
    return
   }
   if(updateLibraryCard(k,cmd))return
@@ -661,6 +687,11 @@ function saveMark(b,cmd,value,index){
  queue=queue.then(()=>seq===epoch&&change(cmd,value,index,animate)).catch(failure).finally(()=>b.removeAttribute('aria-busy'))
 }
 document.addEventListener('click',e=>{
+ const total=e.target.closest('[data-total]')
+ if(total&&profile){
+  person=null;current='library';list=total.dataset.total;filter='';libraryPage=1
+  rememberLibrary();openProfile();return
+ }
  const ticket=e.target.closest('[data-events]')
  if(ticket){chooseVisit(ticket);return}
  const b=e.target.closest('[data-mark]')

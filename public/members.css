@@ -92,7 +92,9 @@ header{gap:16px}header nav{white-space:nowrap}header nav{gap:clamp(12px,1.75vw,3
 }
 @media(max-width:360px){.breakdown{grid-template-columns:1fr}.who .mcBtn{padding-inline:9px}}
 
-header #profileLink{background:var(--gold);color:var(--on-gold);font-weight:700;padding:0 18px;border-radius:30px}
+header #profileLink{justify-content:center;min-width:136px;background:var(--gold);color:var(--on-gold);font-weight:700;padding:0 18px;border-radius:30px}
+header #profileLink[aria-busy]::before{display:inline-block}
+@media(max-width:1050px){header #profileLink{min-width:100px}}
 header #profileLink:hover{background:#ffe1a0}
 header #profileLink::before{filter:brightness(.12)}
 @media(max-width:940px){header #menuToggle{margin-left:auto}header #profileLink{margin-left:0;padding:0 14px}}

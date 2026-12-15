@@ -8,7 +8,7 @@ const firstFilm=byId(425)
 const photoCount=photoAlbums.reduce((n,a)=>n+a.pics.length,0)
 const highlights=[
  {title:'Киноклуб eTV',tag:'Караганда · с 2013 года',img:'gallery/n2-0.webp',photo:true,
- text:'С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.',
+ text:'Каждую субботу и воскресенье встречаемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.',
  actions:'<a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button>'},
  {title:'Фотохроника',tag:'Караганда · '+fmt(photoCount)+' фото',img:'gallery/n8-0.webp',photo:true,
  text:'Показы, выездные встречи и дни рождения клуба. Выберите год и откройте альбом, чтобы увидеть, кто был в зале.',

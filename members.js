@@ -47,9 +47,14 @@ async function indexArchive(){
  }))
  for(const f of films)works.set(keys.get(f.idx),f)
 }
+function profileLabel(text){
+ link.textContent=text
+ link.removeAttribute('aria-label')
+ link.removeAttribute('aria-busy')
+}
 async function init(){
  await indexArchive()
- if(!DEMO&&location.hostname!=='kinoclub-etv.web.app'){link.href='https://kinoclub-etv.web.app/#profile';ui.innerHTML='<h1>Кабинет</h1><a class="btn" href="'+link.href+'">Войти на основном сайте</a>';return}
+ if(!DEMO&&location.hostname!=='kinoclub-etv.web.app'){profileLabel('Войти');link.href='https://kinoclub-etv.web.app/#profile';ui.innerHTML='<h1>Кабинет</h1><a class="btn" href="'+link.href+'">Войти на основном сайте</a>';return}
  const cfg=DEMO?{apiKey:'demo-key',projectId:'demo-kinoclub',appId:'demo',authDomain:'localhost'}:{...await (await fetch('/__/firebase/init.json')).json(),appId:'1:959394594848:web:257cd8b8a53a6d67917c45'}
  const app=initializeApp(cfg)
  auth=getAuth(app);db=getFirestore(app);auth.languageCode='ru'
@@ -152,7 +157,7 @@ function startPreferences(snapshot){
 async function session(account){
  if(preferences){preferences.close();preferences=null;useViews(null)}
  const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;recent=[];people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
- syncPosters();ui.innerHTML=loading;link.textContent=user?'Кабинет':'Войти'
+ syncPosters();ui.innerHTML=loading;profileLabel(user?'Кабинет':'Войти')
  if(dialogEl.open&&dialogEl.querySelector('#actions,#visitDates'))dialogEl.close()
  if(user?.emailVerified){
   const d=await getDoc(P())
@@ -719,4 +724,4 @@ document.addEventListener('submit',e=>{
  e.preventDefault();run(e.submitter,()=>submit(e.target))
 })
 window.etvAccount={page,item,marks,attended}
-init().catch(()=>{ui.innerHTML='<h2>Кабинет временно недоступен</h2>'+txt('Проверьте подключение и обновите страницу. Каталог доступен без входа.')})
+init().catch(()=>{profileLabel('Кабинет');ui.innerHTML='<h2>Кабинет временно недоступен</h2>'+txt('Проверьте подключение и обновите страницу. Каталог доступен без входа.')})

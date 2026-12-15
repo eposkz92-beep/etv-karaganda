@@ -39,6 +39,10 @@
   background:linear-gradient(90deg,#090a0ee8,#090a0eb3 55%,#090a0e9c),linear-gradient(0deg,var(--canvas),transparent 76%),url("show/b38.jpg") center 61%/cover;
   padding-block:clamp(60px,6vw,110px);
 }
+#contacts .meetDays{color:var(--gold);font-weight:700;margin:18px 0 8px;line-height:1.45}
+#contacts address{font-style:normal;font-weight:700;line-height:1.55;max-width:420px}
+#contacts address span{font-weight:400;color:#e7e5df}
+@media(max-width:1120px){#contacts{flex-wrap:wrap}#contacts>div{width:100%}}
 #contacts a em{color:#e7e5df}
 @keyframes sceneArrival{from{opacity:0}to{opacity:1}}
 @media(max-width:940px){

@@ -3,12 +3,30 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&am
 const groups=new Map();
 films.forEach((f,i)=>{f.idx=i;f.key=(f.id&&(!f.tv||!f.title.match(/сезон|Коломбо|Королевство|зеркало/i))?f.id:null)||[clean(f.title),f.year,clean(f.dir),f.year?'':i].join('|');if(!groups.has(f.key))groups.set(f.key,[]);groups.get(f.key).push(f)});
 const digitsForHome=n=>n.toLocaleString('ru').replace(/^([0-9])([0-9]{3})$/,'$1 $2');const highlights=[
-[0,'show/n2-0.jpg','С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.'],
+[0,'gallery/n2-0.webp','С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.'],
 [258687,'space.webp','Купер отправляется за пределы Солнечной системы, чтобы найти новый дом для человечества. На Земле его ждёт дочь, для которой время идёт совсем иначе.'],
 [409,'bg10.webp','Стэнли Кубрик оставляет семью Торрансов на зиму в пустом отеле «Оверлук». Мы возвращались туда дважды.'],
 [273209,'bg12.webp','Макото может исправить любую ошибку прыжком во времени. С этой истории Мамору Хосоды начался наш Аниме-клуб.'],
 [425,'bg0.webp','Рыцарь вызывает Смерть на партию в шахматы. С этого фильма Ингмара Бергмана в Караганде началась история клуба.']];
-function feature(i){let [id,img,desc]=highlights[i],f=byId(id);$('scene').innerHTML='<img class="'+(id?'':'clubphoto')+'" alt="'+(id?'':'Участники киноклуба eTV')+'" src="'+img+'">';if(!id){$('feature').innerHTML='<div class="enter"><div class="tag">Караганда · с 2013 года</div><h1>Киноклуб eTV</h1><p>'+desc+'</p><div class="actions"><a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>'}else $('feature').innerHTML='<div class="enter"><div class="tag">Караганда  /  '+dateText(f.date)+'</div><h1 class="'+(f.title.length>18?'long':'')+'">'+f.title+'</h1><div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].map(s=>'<span>'+s+'</span>').join('')+'</div><p>'+desc+'</p><div class="actions"><button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>';$('slides').innerHTML=highlights.map(([key,url],j)=>'<button aria-label="'+(key?byId(key).title:'Киноклуб eTV')+'" title="'+(key?byId(key).title:'Киноклуб eTV')+'" class="'+(i===j?'active':'')+'" data-site="feature" data-num="'+j+'" style="background-image:url('+url+')"></button>').join('')}
+function feature(i){let [id,img,desc]=highlights[i],f=byId(id);$('scene').innerHTML='<img class="'+(id?'':'clubphoto')+'" alt="'+(id?'':'Участники киноклуба eTV')+'" fetchpriority="high" '+(id?'':'srcset="gallery/n2-0-cover.webp 660w, gallery/n2-0.webp 1440w" sizes="100vw" ')+'src="'+img+'">';if(!id){$('feature').innerHTML='<div class="enter"><div class="tag">Караганда · с 2013 года</div><h1>Киноклуб eTV</h1><p>'+desc+'</p><div class="actions"><a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>'}else $('feature').innerHTML='<div class="enter"><div class="tag">Караганда  /  '+dateText(f.date)+'</div><h1 class="'+(f.title.length>18?'long':'')+'">'+f.title+'</h1><div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].map(s=>'<span>'+s+'</span>').join('')+'</div><p>'+desc+'</p><div class="actions"><button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>';
+ if(!$('slides').childElementCount){
+  for(const [j,[key,url]] of highlights.entries()){
+   const button=document.createElement('button')
+   button.title=key?byId(key).title:'Киноклуб eTV'
+   button.setAttribute('aria-label',button.title)
+   button.dataset.site='feature';button.dataset.num=j
+   button.style.backgroundImage='url('+(key?'previews/'+url:'gallery/n2-0-cover.webp')+')'
+   $('slides').append(button)
+  }
+ }
+ selectButton($('slides'),i)
+}
+function selectButton(group,index){
+ Array.from(group.children).forEach((button,j)=>{
+  button.classList.toggle('active',index===j)
+  button.setAttribute('aria-pressed',String(index===j))
+ })
+}
 function art(f){if(f.book)return '<span class="art coverbook"><small>'+esc(f.club)+'</small><strong>'+esc(f.title.slice(0,65))+'</strong><em>'+esc(f.dir)+'</em></span>';return '<span class="art">'+(f.poster?'<img loading="lazy" width="300" height="450" alt="" src="'+f.poster+'">':'<span class="fallback">'+esc(f.title)+'</span>')+'</span>'}
 function kpurl(f){return f.id?'https://www.kinopoisk.ru/'+(f.tv?'series':'film')+'/'+f.id+'/':'https://www.kinopoisk.ru/index.php?kp_query='+encodeURIComponent(f.title+' '+(f.year||''))}
 function rating(f,full=false){
@@ -25,7 +43,7 @@ function posterTools(f){
 }
 function card(f,i,count=1,home=false,tools=true){return '<article class="film" style="--delay:'+Math.min(i,10)*.034+'s"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
 feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');
-function dialog(body){$('detail').innerHTML='<button class="close" aria-label="Закрыть" data-site="close">×</button>'+body;$('detail').showModal()}
+function dialog(body){$('detail').innerHTML='<button class="close" aria-label="Закрыть" data-site="close">×</button>'+body;$('detail').querySelector('h2').id='detailTitle';$('detail').showModal()}
 function details(i){
  const f=i<0?archive[-i-1]:films[i],url=kpurl(f);
  const awards=f.oscars?'<h3>Премия «Оскар»</h3><p>Номинаций: '+f.oscars[0]+' · Побед: '+f.oscars[1].length+(f.oscars[1].length?'<br>'+f.oscars[1].map(esc).join(' · '):'')+'</p>':'';
@@ -83,6 +101,10 @@ function inSample(f,t){
  return t===null||t===1||(!f.book&&f.club!=='ТВ-клуб'&&(!(t===3||t===4)||f.originalSample)&&(t!==2||f.dir===$('query').value))
 }
 let limit=24,results=[],matches,counts;
+$('filterToggle').addEventListener('click',()=>{
+ const toggle=$('filterToggle')
+ toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'))
+})
 function reset(){drillFilter=null;for(let id of [...filters,'query'])$(id).value='';$('sort').value='new';$('unique').checked=true;catalog(true)}
 function catalog(changed=false){const q=clean($('query').value),v=k=>$(k).value;
 if(changed)saveView('catalog',{...Object.fromEntries(catalogFields.map(id=>[id,v(id)])),unique:$('unique').checked,drill:drillFilter})
@@ -90,7 +112,11 @@ matches=films.filter(f=>inSample(f,drillFilter)&&(!q||clean(f.title+' '+f.dir+' 
 counts=new Map();let combined=new Map();for(let f of matches){counts.set(f.key,(counts.get(f.key)||0)+1);if(v('sort')!=='old'||!combined.has(f.key))combined.set(f.key,f)}
 results=$('unique').checked?[...combined.values()]:[...matches];let sort=v('sort');
 results.sort((a,b)=>{let rev=b.date.localeCompare(a.date);switch(sort){case 'club':return a.club.localeCompare(b.club,'ru')||rev;case 'awards':return (b.oscars?.[1].length??-1)-(a.oscars?.[1].length??-1)||rev;case 'kp':case 'imdb':case 'rt':return (b[sort]??-1)-(a[sort]??-1)||rev;case 'old':return -rev;case 'year':case 'min':return b[sort]-a[sort]||rev;case 'early':return (a.year||9999)-(b.year||9999)||rev;case 'short':return (a.min||9999)-(b.min||9999)||rev;case 'count':return counts.get(b.key)-counts.get(a.key)||rev;case 'title':case 'dir':return (a[sort]||'яяя').localeCompare(b[sort]||'яяя','ru')||rev;default:return rev}});
-$('result').textContent='Записей: '+matches.length+'  ·  Карточек: '+results.length;limit=0;$('cards').innerHTML=results.length?'':'<div class="empty">Ничего не найдено. Попробуйте убрать один из фильтров.</div>';expand()}
+const activeFilters=filters.filter(id=>v(id)).length
+$('filterToggle').textContent='Фильтры'+(activeFilters?' · '+activeFilters:'')
+$('filterToggle').classList.toggle('filtered',!!activeFilters)
+$('result').textContent='Записей: '+fmt(matches.length)+($('unique').checked?' · Произведений: '+fmt(results.length):'')
+limit=0;$('cards').innerHTML=results.length?'':'<div class="empty">Ничего не найдено. Попробуйте убрать один из фильтров.</div>';expand()}
 function expand(){let slice=results.slice(limit,limit+24);$('cards').insertAdjacentHTML('beforeend',slice.map((f,i)=>card(f,i,$('unique').checked?counts.get(f.key):1)).join(''));limit+=slice.length;$('more').hidden=limit>=results.length}
 for(let id of filters.concat(['sort','unique','query']))$(id).addEventListener('input',()=>{drillFilter=null;catalog(true)});
 const categories=['По годам','Направления','Режиссёры','Жанры','Страны','Десятилетия'];
@@ -101,11 +127,30 @@ function restoreStats(data){
  tab=Number.isInteger(data.tab)&&categories[data.tab]?data.tab:0
 }
 restoreStats(readView('stats'))
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
+let metricFrame=0
+function finishMetrics(){
+ cancelAnimationFrame(metricFrame)
+ for(const el of $('metrics').querySelectorAll('strong'))el.textContent=fmt(+el.dataset.n)
+}
+motionPreference.addEventListener('change',finishMetrics)
+function animateMetrics(){
+ cancelAnimationFrame(metricFrame)
+ if(motionPreference.matches)return
+ const nodes=$('metrics').querySelectorAll('strong'),start=performance.now()
+ function tick(now){
+  const progress=Math.max(0,Math.min(1,(now-start)/640))
+  for(const el of nodes)el.textContent=fmt(Math.round(+el.dataset.n*(1-(1-progress)**3)))
+  if(progress<1)metricFrame=requestAnimationFrame(tick)
+ }
+ metricFrame=requestAnimationFrame(tick)
+}
 function stats(index=tab,changed=false){tab=index;let year=$('period').value;if(year&&tab===0)tab=1;if(changed)saveView('stats',{tab,year});
 const ev=events.filter(e=>e[0].startsWith(year)),all=films.filter(f=>f.date.startsWith(year)),subset=all.filter(f=>!f.book&&f.club!=='ТВ-клуб'),known=subset.filter(f=>f.originalSample);
-$('metrics').innerHTML=[[uniq(ev.map(e=>e[0])).length,'Дней встреч'],[ev.length,'Записей в журнале'],[subset.length,'Кинопрограмм'],[Math.floor(known.reduce((n,f)=>n+f.min,0)/60),'Часов кино · '+known.length+' показов']].map(([n,s])=>'<div><strong data-n="'+n+'">'+fmt(n)+'</strong>'+s+'</div>').join('');
-document.querySelectorAll('#metrics strong').forEach(el=>{let t=performance.now();function tick(now){let x=Math.max(0,Math.min(1,(now-t)/640));el.textContent=fmt(Math.round(el.dataset.n*(1-(1-x)**3)));if(x<1&&el.isConnected)requestAnimationFrame(tick)}if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(tick)});
-$('tabs').innerHTML=categories.map((c,i)=>'<button class="'+(i===tab?'active':'')+'" data-site="switchTab" data-num="'+i+'">'+c+'</button>').join('');
+$('metrics').innerHTML=[[uniq(ev.map(e=>e[0])).length,'Дней встреч'],[ev.length,'Записей в журнале'],[subset.length,'Кинопрограмм'],[Math.floor(known.reduce((n,f)=>n+f.min,0)/60),'Часов кино <span>по данным о '+known.length+' '+(known.length%10===1&&known.length%100!==11?'показе':'показах')+'</span>']].map(([n,s])=>'<div><strong data-n="'+n+'">'+fmt(n)+'</strong>'+s+'</div>').join('');
+animateMetrics()
+if(!$('tabs').childElementCount)$('tabs').innerHTML=categories.map((c,i)=>'<button data-site="switchTab" data-num="'+i+'">'+c+'</button>').join('')
+selectButton($('tabs'),tab)
 let field=['date','club','dir','genres','countries','decade'][tab],freq=new Map();
 for(let f of (tab===1?all:tab===3||tab===4?known:subset)){let values=tab===0?[f.date.slice(0,4)]:tab===5?[dec(f)]:[f[field]].flat();for(let s of values)if(s)freq.set(s,(freq.get(s)||0)+1)}
 items=[...freq].sort((a,b)=>tab===0||tab===5?a[0].localeCompare(b[0]):b[1]-a[1]);if(tab===2)items=items.slice(0,15);
@@ -115,7 +160,7 @@ function switchTab(i){if(!i)$('period').value='';stats(i,true)}
 function drill(i){reset();drillFilter=tab;$('date').value=$('period').value;$(drillFields[tab]).value=items[i][0];$('unique').checked=false;catalog(true);navigate('films')}
 $('period').onchange=()=>stats(tab,true);
 function navigate(s){if(location.hash==='#'+s)route();else location.hash=s}
-function route(){let page=location.hash.slice(1);if(page==='contacts'){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#contacts'));$('contacts').scrollIntoView();return}if(!['home','films','stats','photos','profile'].includes(page))page='home';for(let el of document.querySelectorAll('main'))el.hidden=el.id!==page;for(let a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);if(page==='profile')window.etvAccount?.page();if(page==='films')catalog();if(page==='stats')stats();scrollTo(0,0)}
+function route(){let page=location.hash.slice(1);if(page!=='stats')finishMetrics();if(page==='contacts'){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#contacts'));$('contacts').scrollIntoView();return}if(!['home','films','stats','photos','profile'].includes(page))page='home';for(let el of document.querySelectorAll('main'))el.hidden=el.id!==page;for(let a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);if(page==='profile')window.etvAccount?.page();if(page==='films')catalog();if(page==='stats')stats();scrollTo(0,0)}
 onhashchange=route;route();const galleryScript=document.createElement('script');galleryScript.src='gallery.js';document.body.append(galleryScript);const memberScript=document.createElement('script');memberScript.src='members.js';document.body.append(memberScript);
 const audio=document.querySelector('audio'),tracks=['«Голубой Дунай» · Космическая одиссея','«Полёт валькирий» · Апокалипсис сегодня'],albums=[['Интерстеллар · Ханс Циммер','album/3B61kSKTxlY36cYgzvf3cP'],['Звёздные войны · Джон Уильямс','album/1HD2YLgCkCFOSeQRKWXifG'],['The Ecstasy of Gold · Эннио Морриконе','track/1CZ8dooVCpnWqlrLTac4eX']];
 let track=0;audio.volume=.35;

@@ -41,7 +41,7 @@ with sync_playwright() as w:
   p.goto(root+'#films');other.goto(root+'#films')
   p.fill('#query','Интерстеллар');p.select_option('#sort','title')
   other.wait_for_function("document.querySelector('#query').value==='Интерстеллар' && document.querySelector('#sort').value==='title'")
-  other.click('[data-site=reset]');p.wait_for_function("document.querySelector('#query').value===''")
+  other.click('#filterToggle');other.click('[data-site=reset]');p.wait_for_function("document.querySelector('#query').value===''")
   p.goto(root+'#stats');p.select_option('#period',index=1);p.click('#tabs [data-num="3"]')
   other.goto(root+'#photos');other.fill('#albumSearch','клуб');other.select_option('#order','old')
   p.wait_for_function("document.querySelector('#albumSearch').value==='клуб' && document.querySelector('#order').value==='old'")
@@ -77,7 +77,7 @@ with sync_playwright() as w:
  p.click('[data-v=settings]');p.select_option('[name=access]','private');p.click('form .btn');p.wait_for_selector('.numbers')
  q.click('[data-v=people]');q.wait_for_selector('#personal h2');assert 'Тест Анна' not in q.inner_text('#personal')
  q.click('[data-v=mine]')
- q.goto(root+'#films');q.fill('#query','');q.select_option('#club','Книжный клуб');book=q.locator('#cards .film').first
+ q.goto(root+'#films');q.fill('#query','');q.click('#filterToggle');q.select_option('#club','Книжный клуб');book=q.locator('#cards .film').first
  book.evaluate("(node)=>node.querySelectorAll('[data-mark]').forEach(b=>b.click())")
  book.locator('[data-mark=views][aria-pressed=true]').wait_for();book.locator('[data-mark=wish][aria-pressed=true]').wait_for()
  assert not q.is_visible('#detail')

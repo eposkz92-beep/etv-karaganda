@@ -23,20 +23,20 @@
 .page::after{
   width:100%;z-index:-1;
   background:
-    linear-gradient(180deg,rgba(5,6,10,.82),rgba(5,6,10,.1) 25%,transparent 44%,rgba(11,12,15,.75) 70%,#0b0c0f 99%),
-    linear-gradient(90deg,#0b0c0f var(--scene-edge),rgba(11,12,15,.79) 43%,rgba(11,12,15,.12) 72%,rgba(11,12,15,.18));
+    linear-gradient(180deg,rgba(5,6,10,.82),rgba(5,6,10,.1) 25%,transparent 44%,rgba(11,12,15,.75) 70%,var(--canvas) 99%),
+    linear-gradient(90deg,var(--canvas) var(--scene-edge),rgba(11,12,15,.79) 43%,rgba(11,12,15,.12) 72%,rgba(11,12,15,.18));
 }
 .page>small,.page h1,#metrics {text-shadow:0 2px 14px #0009}
 .page>small{display:flex;align-items:center;gap:14px}
 .page>small::before{content:"";height:2px;width:36px;background:var(--gold)}
 #stats::after{
-  background:linear-gradient(0deg,#0b0c0f 0%,rgba(11,12,15,.9) 24%,rgba(11,12,15,.08) 65%,rgba(11,12,15,.83)),linear-gradient(90deg,#08090bf5,#08090baa 40%,transparent 83%);
+  background:linear-gradient(0deg,var(--canvas) 0%,rgba(11,12,15,.9) 24%,rgba(11,12,15,.08) 65%,rgba(11,12,15,.83)),linear-gradient(90deg,#08090bf5,#08090baa 40%,transparent 83%);
 }
 #stats #period{box-shadow:0 3px 24px #0004}
 #metrics{padding-top:15px}
 #filters,#photos .albumControls{margin-top:clamp(32px,3vw,70px)}
 #contacts{
-  background:linear-gradient(90deg,#090a0ee8,#090a0eb3 55%,#090a0e9c),linear-gradient(0deg,#0b0c0f,transparent 76%),url("show/b38.jpg") center 61%/cover;
+  background:linear-gradient(90deg,#090a0ee8,#090a0eb3 55%,#090a0e9c),linear-gradient(0deg,var(--canvas),transparent 76%),url("show/b38.jpg") center 61%/cover;
   padding-block:clamp(60px,6vw,110px);
 }
 #contacts a em{color:#e7e5df}
@@ -45,7 +45,7 @@
   .page{padding-top:156px;--scene-height:420px}
   #films{--scene-width:100%;--scene-edge:0%}
   #photos{--scene-width:78%;--scene-edge:22%}
-  .page::after{background:linear-gradient(#06070bbf,transparent 24%,#0b0c0f26 44%,#0b0c0f 97%),linear-gradient(90deg,#0b0c0f var(--scene-edge),#0b0c0fbc 47%,#0b0c0f04 86%)}
+  .page::after{background:linear-gradient(#06070bbf,transparent 24%,#0b0c0f26 44%,var(--canvas) 97%),linear-gradient(90deg,var(--canvas) var(--scene-edge),#0b0c0fbc 47%,#0b0c0f04 86%)}
 }
 @media(max-width:650px){
   body:has(.page:not([hidden])) header{background:linear-gradient(#07080b88,transparent)}
@@ -59,7 +59,7 @@
   #photos{--scene-position:50% 0%}
   #stats{--scene-position:58% 50%}
   .page::after,#stats::after{
-    background:linear-gradient(180deg,#06070bde,transparent 30%,rgba(11,12,15,.3) 47%,#0b0c0f 92%),linear-gradient(65deg,#0b0c0fc9,transparent 78%);
+    background:linear-gradient(180deg,#06070bde,transparent 30%,rgba(11,12,15,.3) 47%,var(--canvas) 92%),linear-gradient(65deg,#0b0c0fc9,transparent 78%);
   }
   .page h1{margin:7px 0 0;font-size:clamp(41px,10.8vw,61px)}
   #stats .row{gap:20px}

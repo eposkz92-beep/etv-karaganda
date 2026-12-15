@@ -12,7 +12,7 @@ const names=new Map(),works=new Map(),eventKeys=new Map(),keys=new Map()
 const D=(path)=>doc(db,path),P=(id=user.uid)=>D('etvProfiles/'+id),profilePath=()=> 'etvProfiles/'+user.uid
 const num=n=>n.toLocaleString('ru',{maximumFractionDigits:1})
 const loading='<p role="status">Загрузка…</p>'
-const action=(id,label,v='',cls='')=>'<button type="button" class="mcBtn '+cls+'" data-cmd="'+id+'" data-v="'+esc(v)+'">'+label+'</button>'
+const action=(id,label,v='',cls='')=>'<button type="button" class="mcBtn '+cls+'" '+((id==='tab'||(id==='list'&&current==='library'))&&!person?'aria-pressed="'+(cls==='on')+'" ':'')+'data-cmd="'+id+'" data-v="'+esc(v)+'">'+label+'</button>'
 const optionsFor=(map,selected)=>Object.entries(map).map(([v,label])=>'<option value="'+esc(v)+'" '+(v===String(selected)?'selected':'')+'>'+esc(label)+'</option>').join('')
 const chip=(n,s,field)=>'<button type="button" data-cmd="list" data-v="'+field+'"><strong>'+esc(n)+'</strong><span>'+s+'</span></button>'
 const txt=(t)=>'<p class="hint">'+t+'</p>'
@@ -199,8 +199,10 @@ function overview(p,self){
  const stats=[chip(seen.length,'Произведений','views'),chip(scored.length,'Оценок','score'),chip(scored.length?num(scored.reduce((n,x)=>n+x.score,0)/2/scored.length):'—','Средняя из 5','score'),chip(num(hours),'Часов кино','time'),chip(seen.length-watched.length,'Прочитано','books'),chip(all.filter(x=>x.wish).length,'Закладки','wish')]
  if(self)stats.push(chip(new Set(films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>f.date)).size,'Дней в клубе','visits'))
  const goals=[['Первый кадр',watched.length,1],['Киноман',watched.length,100],['Легенда клуба',watched.length,500],['Критик',scored.length,100],['Книголюб',seen.length-watched.length,25],['Кинопутешественник',new Set(watched.flatMap(x=>x.f.countries)).size,30],['Выживший',watched.filter(x=>x.f.club==='Хоррор-клуб').length,30]]
- return '<div class="numbers">'+stats.join('')+'</div>'+txt('Время рассчитано по известной длительности с учётом повторов. Произведений с хронометражем: '+withTime.length+'.')+
- '<div class="mcRow">'+(self?'<a href="#films" class="btn">В каталог</a>':'')+action('list','Избранное','favorite')+action('list','Закладки','wish')+action('list','Просмотрено и прочитано','views')+'</div>'+
+ const empty=self&&!all.length&&!visits.size
+ const first=empty?'<div class="firstWork"><p>Начните с фильма или книги. Отметьте знакомые произведения галочкой, а интересные добавьте в закладки.</p><a href="#films" class="btn">В каталог</a></div>':''
+ return first+'<div class="numbers">'+stats.join('')+'</div>'+txt('Время рассчитано по известной длительности с учётом повторов. Произведений с хронометражем: '+withTime.length+'.')+
+ '<div class="mcRow">'+(self&&!empty?'<a href="#films" class="btn">В каталог</a>':'')+action('list','Избранное','favorite')+action('list','Закладки','wish')+action('list','Просмотрено и прочитано','views')+'</div>'+
  '<h2>Вкусы</h2>'+txt('Чаще всего в коллекции · '+esc(most(watched.flatMap(x=>x.f.genres)))+' · '+esc(most(watched.map(x=>x.f.dir))))+
  '<div class="breakdown">'+uniq(films.map(f=>f.club)).map(c=>{const total=new Set(films.filter(f=>f.club===c).map(f=>keys.get(f.idx))),count=seen.filter(x=>total.has(x.k)).length;return '<button type="button" data-cmd="clubList" data-v="'+esc(c)+'">'+esc(c)+' · '+count+' / '+total.size+'<progress aria-label="'+esc(c)+'" max="'+total.size+'" value="'+count+'"></progress></button>'}).join('')+'</div>'+
  '<h2>Достижения</h2><div class="badges">'+goals.map(([label,v,goal])=>'<span class="'+(v>=goal?'earned':'')+'">'+(v>=goal?'★ ':'')+label+' · '+Math.min(goal,v)+'/'+goal+'</span>').join('')+'</div><h2>Высшие оценки</h2>'+grid(scored.slice(0,10))
@@ -242,7 +244,7 @@ function pagedCollection(box,rows,render,own=false){
 }
 function library(){
  const box=$('personal')
- box.innerHTML='<div class="mcRow">'+Object.entries(labels).map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(uniq(films.map(x=>x.club)).map(x=>[x,x])),filter)+'</select></div>'
+ box.innerHTML='<div class="mcRow listChoices" role="group" aria-label="Мои списки">'+Object.entries(labels).map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(uniq(films.map(x=>x.club)).map(x=>[x,x])),filter)+'</select></div>'
  const data=list==='visits'?films.filter(f=>visits.has(eventKeys.get(f.idx))).map(f=>({f})):entries(profile,list,filter)
  const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
  pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)

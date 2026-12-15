@@ -176,6 +176,7 @@ export async function instagram(canvas,config,items,image,cover){
   image(fileURL(config.back)),
   ...[300,400,700].map(w=>document.fonts.load(w+' 40px ETVExo','Афиша').catch(()=>{}))
  ])
+ if(!paired&&!pics[0])pics[0]=await image(rows[0].upload||rows[0].poster)
  return (progress=0)=>{
   const [w,h]=paired?[1200,944]:[704,rows[0].index===1?928:848]
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}

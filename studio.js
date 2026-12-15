@@ -1,5 +1,18 @@
 import {isInstagram,defaultAddress} from './instagram-render.js'
-const categoriesRu={28:'боевик',12:'приключения',16:'мультфильм',35:'комедия',80:'криминал',99:'документальный',18:'драма',10751:'семейный',14:'фэнтези',36:'история',27:'ужасы',10402:'музыка',9648:'детектив',10749:'мелодрама',878:'фантастика',10770:'телефильм',53:'триллер',10752:'военный',37:'вестерн',10759:'приключения',10765:'фантастика'}
+const categoriesRu={10762:'детский',10763:'новости',10764:'реалити',10766:'мелодрама',10767:'ток-шоу',10768:'политика',28:'боевик',12:'приключения',16:'мультфильм',35:'комедия',80:'криминал',99:'документальный',18:'драма',10751:'семейный',14:'фэнтези',36:'история',27:'ужасы',10402:'музыка',9648:'детектив',10749:'мелодрама',878:'фантастика',10770:'телефильм',53:'триллер',10752:'военный',37:'вестерн',10759:'приключения',10765:'фантастика'}
+let stillIndex
+async function olderArtwork(e,info){
+ if(info.stills?.length)return
+ try{
+  stillIndex??=fetch('club-stills.json',{credentials:'omit'}).then(res=>res.json())
+  const entry=(await stillIndex)[(e.mediaType==='tv'?'t':'m')+e.tmdbId]
+  if(!entry)return
+  const [art,places,genre]=entry
+  info.stills=['/'+art+'.jpg']
+  if(!info.countries?.length)info.countries=places.match(/[A-Z]{2}/g)||[]
+  info.genre||=genre
+ }catch{stillIndex=null}
+}
 const regions=new Intl.DisplayNames(['ru'],{type:'region'})
 const templates=[['cinema','Киноплакат'],['igSingle','Instagram · Одиночная'],['igPair','Instagram · Два фильма'],['classic','Классический'],['month','Программа месяца']]
 import {painter,download,raster,pdf,video} from './poster-render.js'
@@ -165,6 +178,7 @@ export function studio(box,api){
    const res=await api.search(e.tmdbId,e.mediaType,controller.signal)
    if(!res.ok)throw Error('details')
    const info=await res.json()
+   await olderArtwork(e,info)
    if(lookups.get(e)!==controller||!box.isConnected)return
    artwork.set(e,info.posters.filter(path=>/^\/[\w-]+\.jpg$/.test(path)))
    backdrops.set(e,(info.stills||[]).filter(path=>/^\/[\w-]+\.jpg$/.test(path)))

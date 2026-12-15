@@ -7,3 +7,5 @@ node_modules/
 .runtimeconfig.json
 members.demo.js
 /dist-etv/
+.wrangler/
+.dev.vars*

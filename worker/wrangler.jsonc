@@ -1,0 +1,11 @@
+{
+  "name": "kinoclub-etv-tmdb",
+  "main": "search.mjs",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "SEARCH_LIMIT", "namespace_id": "261215", "simple": { "limit": 30, "period": 60 } }
+  ]
+}

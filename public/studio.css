@@ -31,3 +31,7 @@ body:has(#studio[open]){overflow:hidden}
  .studioBar{gap:4px}
  #studioMsg{top:52px}
 }
+
+#studio #tmResults:not(:empty){display:grid;gap:8px;margin-top:14px}
+#studio #tmResults button{display:flex;align-items:center;text-align:left;gap:14px}
+#studio #tmResults img{border-radius:5px;object-fit:cover}

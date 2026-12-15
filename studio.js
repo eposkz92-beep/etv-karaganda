@@ -33,7 +33,7 @@ export function studio(box,api){
  '<div id="studioMsg" role="status"></div><div id="staffPage" hidden></div><div id="studioWork">'+
  '<div><div class="studioActions"><select id="saved" aria-label="Черновики"></select>'+button('load','Загрузить')+button('delete','Удалить')+button('new','Новая афиша')+'</div>'+
  '<div id="pieces" class="studioActions"></div><div class="studioActions">'+button('add','+ Встреча')+button('drop','Убрать')+button('earlier','← Раньше')+button('later','Позже →')+'</div>'+
- '<div id="eventForm"></div><details><summary>Поиск в TMDB</summary><p>Для прямого поиска укажите свой API-ключ v3. Он используется только до закрытия окна. Поиск в архиве доступен без ключа.</p><input type="password" id="tmkey" autocomplete="off" placeholder="Ключ TMDB" aria-label="Ключ TMDB">'+button('search','Искать по названию')+'<div id="tmResults"></div></details>'+
+ '<div id="eventForm"></div><details open id="tmPanel"><summary>Поиск в TMDB</summary><p>Введите название выше и выберите фильм из результатов. Для ТВ-клуба ищем сериалы.</p>'+button('search','Найти в TMDB')+'<div id="tmResults" aria-live="polite"></div></details>'+
  '<details open><summary>Оформление</summary><div id="styleForm"></div><p>Личные файлы остаются на компьютере и не сохраняются в общем черновике.</p></details>'+
  '<details><summary>Текст для Instagram и ВК</summary><textarea id="postCopy" rows="9" aria-label="Текст публикации"></textarea>'+button('refresh','Составить заново')+button('copy','Скопировать текст')+'</details>'+
  '<details open><summary>Публикация в Google Sheets</summary><p>Скопируйте строки и вставьте в столбец A листа «Афиша». Для изменения встречи замените исходную строку, сохранив её код. «Готово» публикует событие, «Отмена» убирает его. Черновики видят только администраторы.</p>'+
@@ -75,7 +75,7 @@ export function studio(box,api){
    '<div class="editPair">'+field('px','Кадр по горизонтали','range')+field('py','По вертикали','range')+field('lift','Поднять заголовок','range',e.lift,'max="30"')+button('clear','Убрать свой постер')+'</div>'
   $s('styleForm').innerHTML='<div class="editPair">'+select('style','Шаблон',[['cinema','Киноплакат'],['classic','Классический'],['month','Программа месяца']],config.style)+
   select('format','Размер',[[0,'Публикация 4:5'],[1,'Stories / Reels 9:16'],[2,'Проектор 16:9']],config.format)+field('heading','Заголовок','text',config.heading)+field('footer','Подпись','text',config.footer)+field('color','Акцент','color',config.color)+field('scale','Размер названия','range',config.scale,'min="50" max="125"')+file('logo','Логотип')+file('back','Фон')+'</div>'+button('resetArt','Вернуть фон и эмблему')
-  $s('tmResults').replaceChildren()
+  invalidateSearch()
   options();render()
  }
  function applyFilm(f){
@@ -90,6 +90,7 @@ export function studio(box,api){
   const event=current(),style=!!el.closest('#styleForm')
   const data=style?config:event
   data[k]=['index','format','px','py','lift','scale'].includes(k)?+el.value:el.value
+  if(k==='index'||k==='title')invalidateSearch()
   if(k==='index'){
    event.time=[1,7].includes(event.index)?'14:00':'16:00'
    box.querySelector('[data-field=time]').value=event.time
@@ -128,21 +129,31 @@ export function studio(box,api){
   $s('staffPage').innerHTML='<h3>Администраторы</h3><p>Вы — главный администратор. Редакторы могут создавать афиши и менять общие черновики. Доступ к таблице выдаётся отдельно.</p>'+
    [...people].filter(([uid])=>/^[a-zA-Z0-9_-]{1,128}$/.test(uid)).map(([uid,name])=>'<div class="staffRow"><span>'+esc(name)+'<br><code>'+uid+'</code></span><button data-grant="'+uid+'" data-state="'+(!ids.has(uid))+'">'+(ids.has(uid)?'Снять права':'Назначить')+'</button></div>').join('')
  }
- let results=[]
+ let results=[],requestNo=0
+ function invalidateSearch(){
+  requestNo++;results=[];$s('tmResults').replaceChildren()
+ }
  async function tmdb(){
-  const token=$s('tmkey').value.trim()
-  if(!token||!current().title.trim())return say('Укажите ключ и название для поиска.')
-  const tv=current().index===5
-  const url=new URL('https://api.themoviedb.org/3/search/'+(tv?'tv':'movie'))
-  url.searchParams.set('query',current().title)
-  url.searchParams.set('language','ru-RU')
-  const headers={}
-  if(token.length>40)headers.Authorization='Bearer '+token
-  else url.searchParams.set('api_key',token)
-  const res=await fetch(url,{headers,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'})
-  if(!res.ok)return say('TMDB отклонил запрос. Проверьте ключ.')
-  results=(await res.json()).results.slice(0,10).map(m=>({title:m.title||m.name,year:(m.release_date||m.first_air_date||'').slice(0,4),poster:m.poster_path?'https://image.tmdb.org/t/p/w500'+m.poster_path:'',summary:m.overview}))
-  $s('tmResults').innerHTML=results.map((x,i)=>'<button data-movie="'+i+'">'+esc(x.title)+' · '+esc(x.year)+'</button>').join('')||'Совпадений нет'
+  const q=current().title.trim()
+  if(!q){box.querySelector('[data-field=title]').focus();return say('Введите название для поиска.')}
+  invalidateSearch()
+  const ticket=requestNo
+  const panel=$s('tmResults')
+  panel.textContent='Ищем в TMDB…'
+  try{
+   const res=await api.search(q,current().index===5?'tv':'movie')
+   if(ticket!==requestNo||!box.isConnected)return
+   if(!res.ok){
+    panel.textContent=({401:'Войдите в кабинет повторно.',403:'Поиск доступен только администраторам клуба.',429:'Слишком много запросов. Повторите через минуту.',400:'Проверьте название фильма.'})[res.status]||'Поиск временно недоступен. Попробуйте позже.'
+    return
+   }
+   const data=await res.json()
+   if(ticket!==requestNo||!box.isConnected)return
+   results=data.results
+   panel.innerHTML=results.map((x,i)=>'<button type="button" data-movie="'+i+'">'+(allowedPoster(x.poster)?'<img loading="lazy" width="44" height="66" alt="" src="'+esc(x.poster)+'">':'')+'<span>'+esc(x.title)+(x.year?' · '+esc(x.year):'')+'</span></button>').join('')||'Совпадений нет. Попробуйте оригинальное название.'
+  }catch{
+   if(ticket===requestNo)panel.textContent='Нет связи с поиском. Попробуйте ещё раз.'
+  }
  }
  function valid(){
   if(items.some(e=>!e.title.trim()||!e.date||!e.time||e.min&&(+e.min<=0||+e.min>1440)))throw Error('Проверьте название, дату, время и длительность встреч.')
@@ -151,7 +162,7 @@ export function studio(box,api){
   const d=b.dataset,cmd=d.do
   say('')
   if('pick' in d){active=+d.pick;edit();return}
-  if('movie' in d){applyFilm(results[+d.movie]);return}
+  if('movie' in d){applyFilm(results[+d.movie]);say('Данные из TMDB добавлены в афишу.');return}
   if(d.grant){
    if(confirm(b.textContent+' для '+b.previousElementSibling.innerText+'?')){
     await api.grant(d.grant,d.state==='true');await roles()

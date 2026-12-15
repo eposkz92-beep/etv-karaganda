@@ -248,7 +248,18 @@ async function openStudio(){
  box.id='studio';document.body.append(box)
  box.onclose=()=>{if(box.isConnected)stopStudio()}
  box.showModal()
- studio(box,{owner,drafts,totals:()=>numbers,confirmed:()=>confirmed,
+ studio(box,{owner,drafts,
+  async search(query,type){
+   if(!staff||seq!==epoch)throw Error('session')
+   const token=await user.getIdToken()
+   if(!staff||seq!==epoch)throw Error('session')
+   return fetch('https://kinoclub-etv-tmdb.etv-github.workers.dev/search',{
+    method:'POST',mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify({query,type}),signal:AbortSignal.timeout(19000)
+   })
+  },
+  totals:()=>numbers,confirmed:()=>confirmed,
   save:(key,value)=>setDoc(D('etvStudio/'+key),{text:JSON.stringify(value),at:serverTimestamp()}),
   remove:key=>deleteDoc(D('etvStudio/'+key)),
   admins:()=>readList('etvStaff'),

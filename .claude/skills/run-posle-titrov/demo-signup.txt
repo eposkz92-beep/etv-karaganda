@@ -1,0 +1,21 @@
+nav profile
+wait [data-v=new]
+click [data-v=new]
+fill [name=email] agent{rand}@example.test
+fill [name=password] Demo-Testing-Only123
+click form .btn
+wait [data-cmd=verified]
+verify agent{rand}@example.test
+click [data-cmd=verified]
+fill [name=nick] Агент
+click form .btn
+wait .who
+shot cabinet
+nav films
+fill #query Интерстеллар
+click #cards .film
+wait [data-cmd=rate]
+click [data-cmd=rate][data-v="9"]
+wait .half.gold[data-v="9"]
+shot rated
+errors

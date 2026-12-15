@@ -29,6 +29,11 @@ with sync_playwright() as w:
   p.click('[data-cmd=verified]');p.fill('[name=nick]',name);assert p.input_value('[name=access]')=='public';p.click('form .btn');p.wait_for_selector('.who');return p
  def work(p):
   p.goto(root+'#films');p.fill('#query','Интерстеллар');p.click('#cards .film');p.wait_for_selector('[data-cmd=rate]');p.click('[data-cmd=rate][data-v="9"]');p.wait_for_selector('.half.gold[data-v="9"]')
+  for step,score in [('-1','8'),('1','9')]:
+   selector='#actions [data-cmd=adjust][data-v="'+step+'"]'
+   p.focus(selector);p.keyboard.press('Enter')
+   p.wait_for_selector('.half[aria-pressed=true][data-v="'+score+'"]')
+   assert p.evaluate('s=>document.activeElement.matches(s)',selector)
   p.click('[data-cmd=toggle][data-v=views]');p.wait_for_selector('[data-cmd=repeat]')
  def sync_check(p,email):
   other=b.new_page(viewport={'width':390,'height':850});other.set_default_timeout(12000)
@@ -38,6 +43,9 @@ with sync_playwright() as w:
    other.goto(root+'#profile');other.fill('[name=email]',email);other.fill('[name=password]','Demo-Testing-Only123')
    other.click('form .btn');other.wait_for_selector('.who')
   login()
+  other.focus('[data-v=library]');other.keyboard.press('Enter');other.wait_for_selector('#inClub')
+  assert other.evaluate("document.activeElement.dataset.v==='library'")
+  other.click('[data-v=mine]')
   p.goto(root+'#films');other.goto(root+'#films')
   p.fill('#query','Интерстеллар');p.select_option('#sort','title')
   other.wait_for_function("document.querySelector('#query').value==='Интерстеллар' && document.querySelector('#sort').value==='title'")

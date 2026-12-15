@@ -69,7 +69,22 @@ let touch;
 viewer.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true});
 viewer.addEventListener('touchend',e=>{if(!touch)return;const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.4)picture(frameNo+(dx<0?1:-1));touch=null},{passive:true});
 $('photoPrev').onclick=()=>picture(frameNo-1);$('photoNext').onclick=()=>picture(frameNo+1);
-function menuToggle(open){$('mainNav').classList.toggle('expanded',open);$('menuToggle').setAttribute('aria-expanded',String(open))}
-$('menuToggle').onclick=()=>menuToggle(!$('mainNav').classList.contains('expanded'));
-document.addEventListener('click',event=>{if(!event.target.closest('#menuToggle'))menuToggle(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')menuToggle(false)});
+const menuButton=$('menuToggle'),mainNav=$('mainNav')
+function menuToggle(open){
+ mainNav.classList.toggle('expanded',open)
+ menuButton.setAttribute('aria-expanded',String(open))
+ if(open)mainNav.querySelector('a').focus({preventScroll:true})
+}
+menuButton.onclick=()=>menuToggle(!mainNav.classList.contains('expanded'))
+document.addEventListener('click',event=>{
+ if(!event.target.closest('#menuToggle'))menuToggle(false)
+})
+document.addEventListener('focusin',event=>{
+ if(event.target!==menuButton&&!mainNav.contains(event.target))menuToggle(false)
+})
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&mainNav.classList.contains('expanded')){
+  menuToggle(false);menuButton.focus({preventScroll:true})
+ }
+})
+matchMedia('(max-width:940px)').addEventListener('change',()=>menuToggle(false))

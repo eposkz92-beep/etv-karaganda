@@ -43,7 +43,22 @@ function posterTools(f){
 }
 function card(f,i,count=1,home=false,tools=true){return '<article class="film" style="--delay:'+Math.min(i,10)*.034+'s"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
 feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');
-function dialog(body){$('detail').innerHTML='<button class="close" aria-label="Закрыть" data-site="close">×</button>'+body;$('detail').querySelector('h2').id='detailTitle';$('detail').showModal()}
+function dialog(body){
+ const box=$('detail'),opener=document.activeElement
+ const index=opener?.dataset.num||opener?.dataset.v
+ box.onclose=()=>{
+  if(box.open||opener?.isConnected||location.hash!=='#profile')return
+  if(document.activeElement!==document.body&&!box.contains(document.activeElement))return
+  const back=Array.from(document.querySelectorAll('#personal .filmOpen,#personal [data-cmd="work"]')).find(b=>(b.dataset.num||b.dataset.v)===index)
+  ;(back||document.querySelector('#personal .listChoices .on,#memberUI .tabs .on'))?.focus({preventScroll:true})
+ }
+ box.innerHTML='<div class="dialogBar"><span aria-hidden="true"></span><button class="close" aria-label="Закрыть" data-site="close">×</button></div>'+body
+ const title=box.querySelector('h2')
+ title.id='detailTitle'
+ box.querySelector('.dialogBar span').textContent=title.textContent
+ box.onscroll=()=>box.classList.toggle('scrolled',box.scrollTop>60)
+ box.showModal();box.scrollTop=0;box.onscroll()
+}
 function details(i){
  const f=i<0?archive[-i-1]:films[i],url=kpurl(f);
  const awards=f.oscars?'<h3>Премия «Оскар»</h3><p>Номинаций: '+f.oscars[0]+' · Побед: '+f.oscars[1].length+(f.oscars[1].length?'<br>'+f.oscars[1].map(esc).join(' · '):'')+'</p>':'';
@@ -117,7 +132,19 @@ $('filterToggle').textContent='Фильтры'+(activeFilters?' · '+activeFilte
 $('filterToggle').classList.toggle('filtered',!!activeFilters)
 $('result').textContent='Записей: '+fmt(matches.length)+($('unique').checked?' · Произведений: '+fmt(results.length):'')
 limit=0;$('cards').innerHTML=results.length?'':'<div class="empty">Ничего не найдено. Попробуйте убрать один из фильтров.</div>';expand()}
-function expand(){let slice=results.slice(limit,limit+24);$('cards').insertAdjacentHTML('beforeend',slice.map((f,i)=>card(f,i,$('unique').checked?counts.get(f.key):1)).join(''));limit+=slice.length;$('more').hidden=limit>=results.length}
+const catalogLoader='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+ if(entries.some(e=>e.isIntersecting)&&location.hash==='#films'&&limit<results.length)expand()
+},{rootMargin:'0px 0px 650px 0px'}):null
+function expand(){
+ catalogLoader?.disconnect()
+ const slice=results.slice(limit,limit+24)
+ $('cards').insertAdjacentHTML('beforeend',slice.map((f,i)=>card(f,i,$('unique').checked?counts.get(f.key):1)).join(''))
+ limit+=slice.length
+ const hasNext=limit<results.length
+ $('catalogProgress').textContent=results.length>24?'Показано '+fmt(limit)+' из '+fmt(results.length):''
+ $('more').hidden=!!catalogLoader||!hasNext
+ if(hasNext&&catalogLoader&&location.hash==='#films')catalogLoader.observe($('catalogEnd'))
+}
 for(let id of filters.concat(['sort','unique','query']))$(id).addEventListener('input',()=>{drillFilter=null;catalog(true)});
 const categories=['По годам','Направления','Режиссёры','Жанры','Страны','Десятилетия'];
 let tab=0,items=[]
@@ -155,12 +182,93 @@ let field=['date','club','dir','genres','countries','decade'][tab],freq=new Map(
 for(let f of (tab===1?all:tab===3||tab===4?known:subset)){let values=tab===0?[f.date.slice(0,4)]:tab===5?[dec(f)]:[f[field]].flat();for(let s of values)if(s)freq.set(s,(freq.get(s)||0)+1)}
 items=[...freq].sort((a,b)=>tab===0||tab===5?a[0].localeCompare(b[0]):b[1]-a[1]);if(tab===2)items=items.slice(0,15);
 let max=Math.max(...items.map(x=>x[1])),bars=tab===0||tab===5;
-let chart=$('charts');chart.innerHTML='<h2>'+['Кинопоказы и программы по годам','Все направления клуба','Режиссёры по числу показов','Жанры фильмов','Страны производства','Когда выходили фильмы'][tab]+'</h2><p>'+(['','', 'Первые 15 позиций по числу показов. ','Показов с данными: '+known.length+'. ','Показов с данными: '+known.length+'. ','Только записи с одним годом выпуска. '][tab])+'Нажмите на столбец или строку, чтобы открыть подборку.</p><div class="'+(bars?'bars':'')+'">'+items.map(([s,n],i)=>'<button class="'+(bars?'':'line')+'" data-site="drill" data-num="'+i+'">'+(bars?n+'<i style="height:'+Math.max(3,n/max*226)+'px"></i>'+s:'<span>'+esc(s)+'</span><i style="width:'+100*n/max+'%"></i><b>'+n+'</b>')+'</button>').join('')+'</div>'}
+let chart=$('charts');chart.innerHTML='<h2>'+['Кинопоказы и программы по годам','Все направления клуба','Режиссёры по числу показов','Жанры фильмов','Страны производства','Когда выходили фильмы'][tab]+'</h2><p>'+(['','', 'Первые 15 позиций по числу показов. ','Показов с данными: '+known.length+'. ','Показов с данными: '+known.length+'. ','Только записи с одним годом выпуска. '][tab])+'Нажмите на столбец или строку, чтобы открыть подборку.</p><div class="'+(bars?'bars':'')+'">'+items.map(([s,n],i)=>'<button class="'+(bars?'':'line')+'" data-site="drill" data-num="'+i+'">'+(bars?n+'<i style="height:'+Math.max(3,n/max*226)+'px"></i>'+s:'<span>'+esc(s)+'</span><i style="width:'+100*n/max+'%"></i><b>'+n+'</b>')+'</button>').join('')+'</div>'
+ configureChart(chart,bars)
+}
+let chartResize
+function configureChart(chart,bars){
+ chartResize?.disconnect()
+ const plot=chart.lastElementChild
+ if(!items.length){plot.textContent='За этот период нет данных.';return}
+ const peak=items.reduce((a,b)=>b[1]>a[1]?b:a)
+ plot.setAttribute('role','group')
+ plot.setAttribute('aria-label',chart.querySelector('h2').textContent+'. Максимум: '+peak[0]+' — '+peak[1])
+ if(!bars)return
+ for(const [i,button] of Array.from(plot.children).entries())button.setAttribute('aria-label',items[i].join(' · '))
+ const controls=document.createElement('div')
+ controls.className='chartSteps'
+ controls.innerHTML='<button type="button">← Раньше</button><span></span><button type="button">Позже →</button>'
+ plot.before(controls)
+ const [prev,next]=controls.querySelectorAll('button')
+ const label=controls.querySelector('span')
+ label.setAttribute('aria-live','polite')
+ const range=items.map(row=>row[0])
+ const render=()=>{
+  const max=plot.scrollWidth-plot.clientWidth
+  controls.hidden=max<=1
+  if(controls.hidden)return
+  const left=plot.getBoundingClientRect().left
+  const visible=Array.from(plot.children).filter(b=>{
+   const r=b.getBoundingClientRect()
+   return r.left>=left-1&&r.right<=left+plot.clientWidth+1
+  })
+  const year=b=>range[Number(b.dataset.num)]
+  if(visible.length){
+   const text=year(visible[0])+'–'+year(visible.at(-1))
+   if(label.textContent!==text)label.textContent=text
+  }
+  prev.setAttribute('aria-disabled',String(plot.scrollLeft<=1))
+  next.setAttribute('aria-disabled',String(plot.scrollLeft>=max-1))
+ }
+ function move(dir){
+  const step=plot.children[1]?.offsetLeft-plot.firstElementChild.offsetLeft
+  if(!step)return
+  const size=Math.max(1,Math.floor(plot.clientWidth/step)-1)
+  plot.scrollTo({left:(Math.round(plot.scrollLeft/step)+dir*size)*step,behavior:motionPreference.matches?'instant':'smooth'})
+ }
+ prev.onclick=()=>move(-1);next.onclick=()=>move(1)
+ plot.onscroll=render
+ function fit(){
+  const available=plot.clientWidth-10
+  if(available<=0)return
+  const columns=Math.min(range.length,Math.max(1,Math.floor((available+8)/56)))
+  plot.style.setProperty('--bar-width',((available+8)/columns-8)+'px')
+  render()
+ }
+ chartResize=new ResizeObserver(fit);chartResize.observe(plot);fit()
+}
 function switchTab(i){if(!i)$('period').value='';stats(i,true)}
 function drill(i){reset();drillFilter=tab;$('date').value=$('period').value;$(drillFields[tab]).value=items[i][0];$('unique').checked=false;catalog(true);navigate('films')}
 $('period').onchange=()=>stats(tab,true);
 function navigate(s){if(location.hash==='#'+s)route();else location.hash=s}
-function route(){let page=location.hash.slice(1);if(page!=='stats')finishMetrics();if(page==='contacts'){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#contacts'));$('contacts').scrollIntoView();return}if(!['home','films','stats','photos','profile'].includes(page))page='home';for(let el of document.querySelectorAll('main'))el.hidden=el.id!==page;for(let a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);if(page==='profile')window.etvAccount?.page();if(page==='films')catalog();if(page==='stats')stats();scrollTo(0,0)}
+const skipMain=document.querySelector('.skipMain')
+function focusSection(section){
+ section.tabIndex=-1
+ section.focus({preventScroll:true})
+}
+skipMain.onclick=e=>{
+ e.preventDefault()
+ const section=location.hash==='#contacts'?$('contacts'):document.querySelector('main:not([hidden])')
+ focusSection(section);section.scrollIntoView({block:'start'})
+}
+function route(event){
+ let page=location.hash.slice(1)
+ if(!['home','films','stats','photos','profile','contacts'].includes(page))page='home'
+ if(page!=='films')catalogLoader?.disconnect()
+ if(page!=='stats')finishMetrics()
+ for(const a of document.querySelectorAll('#mainNav a,#profileLink')){
+  const active=a.hash==='#'+page
+  a.classList.toggle('active',active)
+  if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
+ }
+ if(page==='contacts'){focusSection($('contacts'));$('contacts').scrollIntoView();return}
+ for(const el of document.querySelectorAll('main'))el.hidden=el.id!==page
+ if(page==='profile')window.etvAccount?.page()
+ if(page==='films')catalog()
+ if(page==='stats')stats()
+ scrollTo(0,0)
+ if(event&&!$('detail').open)focusSection($(page))
+}
 onhashchange=route;route();const galleryScript=document.createElement('script');galleryScript.src='gallery.js';document.body.append(galleryScript);const memberScript=document.createElement('script');memberScript.src='members.js';document.body.append(memberScript);
 const audio=document.querySelector('audio'),tracks=['«Голубой Дунай» · Космическая одиссея','«Полёт валькирий» · Апокалипсис сегодня'],albums=[['Интерстеллар · Ханс Циммер','album/3B61kSKTxlY36cYgzvf3cP'],['Звёздные войны · Джон Уильямс','album/1HD2YLgCkCFOSeQRKWXifG'],['The Ecstasy of Gold · Эннио Морриконе','track/1CZ8dooVCpnWqlrLTac4eX']];
 let track=0;audio.volume=.35;

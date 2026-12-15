@@ -353,10 +353,16 @@ function item(i,thread){
  const m=profile.shelf[k]||{score:0,wish:false,views:0,favorite:false}
  const star=Array.from({length:10},(_,i)=>'<button type="button" class="half '+(i<m.score?'gold':'')+'" title="'+num((i+1)/2)+' из 5" aria-label="'+num((i+1)/2)+' из 5" aria-pressed="'+(m.score===i+1)+'" data-cmd="rate" data-v="'+(i+1)+'"><span aria-hidden="true">★</span></button>').join('')
  const eventsForWork=films.filter(x=>keys.get(x.idx)===k)
- root.innerHTML='<h3>Моя оценка</h3><div class="mcRow"><div class="starBar">'+star+'</div><b>'+(m.score?num(m.score/2)+' / 5':'Без оценки')+'</b>'+(m.score?action('rate','Сбросить',0,'textBtn'):'')+'</div><div id="clubScore"></div><div class="mcRow">'+
+ root.innerHTML='<h3>Моя оценка</h3><div class="mcRow"><div class="starBar" role="group" aria-label="Оценка от половины до пяти звёзд">'+star+'</div></div><div class="mcRow scoreStep">'+action('adjust','−',-1)+'<output>'+(m.score?num(m.score/2)+' из 5':'Без оценки')+'</output>'+action('adjust','+',1)+(m.score?action('rate','Сбросить',0,'textBtn'):'')+'</div><div id="clubScore"></div><div class="mcRow">'+
   action('toggle',f.book?'Прочитано':'Просмотрено','views',m.views?'on':'')+action('toggle','♥ Избранное','favorite',m.favorite?'on':'')+action('toggle',m.wish?'В закладках':'В закладки','wish',m.wish?'on':'')+'</div>'+
   (m.views?'<div class="mcRow">'+action('repeat','−',-1)+'<span>'+(f.book?'Прочтений':'Просмотров')+' · '+m.views+'</span>'+action('repeat','+',1)+'</div>':'')+
   '<h3>Я был на встрече</h3>'+txt('Эти отметки видите только вы.')+'<div class="mcRow">'+eventsForWork.map(x=>action('visit',(visits.has(eventKeys.get(x.idx))?'✓ ':'')+dateText(x.date)+(eventsForWork.length>1?' · '+esc(x.club):''),x.idx,visits.has(eventKeys.get(x.idx))?'on':'')).join('')+'</div><section id="thread">'+loading+'</section>'
+ for(const button of root.querySelectorAll('[data-cmd=adjust],[data-cmd=repeat]')){
+  const rating=button.dataset.cmd==='adjust',up=+button.dataset.v>0
+  button.setAttribute('aria-label',rating?(up?'Повысить':'Понизить')+' оценку на 0,5':(up?'Увеличить':'Уменьшить')+' число '+(f.book?'прочтений':'просмотров'))
+  if(rating)button.setAttribute('aria-disabled',String(up?m.score===10:!m.score))
+ }
+ root.querySelector('.scoreStep').insertAdjacentHTML('afterend','<small class="stepHint">Шаг оценки — 0,5 звезды</small>')
  root.querySelectorAll('[data-cmd=toggle],[data-cmd=visit]').forEach(b=>b.setAttribute('aria-pressed',b.classList.contains('on')))
  if(thread)$('thread').replaceWith(thread)
  ;(async()=>{if(!opened)await loadPeople();if(!root.isConnected)return
@@ -368,6 +374,10 @@ const marks=i=>profile?.shelf[keys.get(i)]
 function syncPosters(){
  for(const b of document.querySelectorAll('[data-mark]'))b.setAttribute('aria-pressed',!!marks(+b.dataset.index)?.[b.dataset.mark])
 }
+function matchingControl(scope,old){
+ if(!scope||!old?.dataset.cmd)return
+ return Array.from(scope.querySelectorAll('[data-cmd]')).find(b=>b.dataset.cmd===old.dataset.cmd&&b.dataset.v===old.dataset.v)
+}
 async function change(cmd,v,index=active){
  const k=keys.get(index),seq=epoch
  if(!k||!profile)return
@@ -377,6 +387,11 @@ async function change(cmd,v,index=active){
  }else{
   const m={score:0,views:0,wish:false,favorite:false,...profile.shelf[k]}
   if(cmd==='rate')m.score=Number(v)
+  if(cmd==='adjust'){
+   const score=m.score+Number(v)
+   if(score<0||score>10)return
+   m.score=score
+  }
   if(cmd==='toggle'&&v==='views'&&m.views>1&&!confirm('Снять отметку и сбросить повторы ('+m.views+')?'))return
   if(cmd==='toggle'){if(v==='views')m.views=m.views?0:1;else m[v]=!m[v]}
   if(cmd==='repeat')m.views=Math.max(0,Math.min(999,m.views+Number(v)))
@@ -388,11 +403,26 @@ async function change(cmd,v,index=active){
  }
  if(seq!==epoch)return
  syncPosters()
- if(dialogEl.open&&keys.get(active)===k)item(active,document.querySelector('#thread textarea')?$('thread'):null)
+ if(dialogEl.open&&keys.get(active)===k){
+  const focus=document.activeElement,top=dialogEl.scrollTop
+  const inPanel=$('actions')?.contains(focus)
+  item(active,document.querySelector('#thread textarea')?$('thread'):null)
+  dialogEl.scrollTop=top
+  if(inPanel){
+   const replacement=focus.isConnected?focus:matchingControl($('actions'),focus)
+   const fallback=focus.dataset.cmd==='repeat'?'[data-v="views"]':'[data-cmd="adjust"][data-v="1"]'
+   ;(replacement||$('actions').querySelector(fallback))?.focus({preventScroll:true})
+  }
+ }
  if(location.hash==='#profile'&&!person&&['mine','library','discover','top'].includes(current)){
   const focused=document.activeElement?.closest('[data-mark]')
+  const pos=focused?Array.from($('personal').querySelectorAll('[data-mark]')).indexOf(focused):-1
   page()
-  if(focused)$('personal')?.querySelector('[data-index="'+focused.dataset.index+'"][data-mark="'+focused.dataset.mark+'"]')?.focus({preventScroll:true})
+  if(focused){
+   const panel=$('personal'),marks=panel.querySelectorAll('[data-mark]')
+   const same=panel.querySelector('[data-index="'+focused.dataset.index+'"][data-mark="'+focused.dataset.mark+'"]')
+   ;(same||marks[Math.min(pos,marks.length-1)]||panel.querySelector('.listChoices .on')||ui.querySelector('.tabs .on'))?.focus({preventScroll:true})
+  }
  }
 }
 
@@ -497,10 +527,17 @@ document.addEventListener('click',e=>{
   return
  }
  const target=e.target.closest('[data-cmd]')
- if(target&&['toggle','visit','repeat','rate'].includes(target.dataset.cmd)){
+ if(target&&['toggle','visit','repeat','rate','adjust'].includes(target.dataset.cmd)){
+  if(target.getAttribute('aria-disabled')==='true')return
   saveMark(target,target.dataset.cmd,target.dataset.v,active);return
  }
- if(target)run(target,()=>command(target.dataset.cmd,target.dataset.v))
+ if(target)run(target,async()=>{
+  const {cmd}=target.dataset
+  await command(cmd,target.dataset.v)
+  if(dialogEl.open||target.isConnected||document.activeElement!==document.body)return
+  const next=matchingControl(ui,target)||(cmd==='clubList'?$('inClub'):null)||ui.querySelector('.tabs .on, h1, h2')
+  if(next){if(next.matches('h1,h2'))next.tabIndex=-1;next.focus({preventScroll:true})}
+ })
 })
 document.addEventListener('submit',e=>{
  if(!e.target.matches('[data-form]'))return

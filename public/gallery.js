@@ -24,10 +24,21 @@ function showArchive(changed=false){
  const list=photoAlbums.filter(a=>a.date.startsWith(year)&&clean(a.title+' '+albumDate(a)).includes(query));
  if($('order').value==='old')list.reverse();
  $('albumCount').textContent=summary(list);
- feedAlbums.innerHTML=list.length?[...new Set(list.map(a=>a.date.slice(0,4)))].map(y=>{
- const group=list.filter(a=>a.date.startsWith(y));
- return '<section class="era"><h2>'+y+'</h2><div class="albumGrid">'+group.map(a=>albumCard(a,group.length===1)).join('')+'</div></section>'
- }).join(''):'<div class="empty">Подходящих альбомов нет. Измените год или запрос.</div>';
+ if(!list.length){
+  feedAlbums.innerHTML='<div class="empty">Подходящих альбомов нет. Измените год или запрос.</div>'
+  return
+ }
+ const groups=new Map()
+ for(const album of list){
+  const year=album.date.slice(0,4)
+  if(!groups.has(year))groups.set(year,[])
+  groups.get(year).push(album)
+ }
+ reconcileRows(feedAlbums,[...groups.keys()],y=>y,y=>'<section class="era"><h2>'+esc(y)+'</h2><div class="albumGrid"></div></section>')
+ for(const section of feedAlbums.children){
+  const rows=groups.get(section.dataset.rowKey),wide=rows.length===1
+  reconcileRows(section.querySelector('.albumGrid'),rows,a=>a.id+'-'+(wide&&a.pics.length>=3),a=>albumCard(a,wide))
+ }
 }
 $('timelineYear').innerHTML='<option value="">Все годы</option>'+yearsInArchive.map(y=>'<option>'+y+'</option>').join('');
 function restorePhotos(data){
@@ -42,10 +53,11 @@ for(const id of ['timelineYear','albumSearch','order'])$(id).oninput=()=>showArc
 $('clearAlbums').onclick=()=>{$('timelineYear').value='';$('albumSearch').value='';$('order').value='new';showArchive(true)};
 $('previewAlbums').innerHTML=['n2','n9','v22'].map(id=>albumCard(photoAlbums.find(a=>a.id===id))).join('');
 $('previewCount').textContent=summary(photoAlbums);
-function picture(index){
+function picture(index,animate=allowMotion()){
  const a=currentAlbum,n=a.pics.length;
  frameNo=(index+n)%n;
  const key=a.pics[frameNo],img=new Image();
+ if(animate)img.className='photoReveal'
  img.alt=a.title+', '+albumDate(a)+', снимок '+(frameNo+1);
  img.src='gallery/'+key+'.webp';img.draggable=false;
  $('photoStage').replaceChildren(img);
@@ -57,14 +69,14 @@ function openAlbum(id){
  currentAlbum=photoAlbums.find(a=>a.id===id);if(!currentAlbum)return;
  $('albumName').textContent=currentAlbum.title;
  $('albumWhen').textContent=albumDate(currentAlbum);
- picture(0);viewer.showModal();document.body.style.overflow='hidden';
+ viewer.classList.toggle('motionOpen',allowMotion());picture(0,false);viewer.showModal();document.body.style.overflow='hidden';
 }
 document.addEventListener('click',event=>{
  if(event.target.closest('a'))return;
  const target=event.target.closest('.album')?.querySelector('[data-album]');if(target)openAlbum(target.dataset.album)
 });
 viewer.onclose=()=>{document.body.style.overflow='';$('photoStage').replaceChildren()};
-viewer.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();picture(frameNo+(e.key==='ArrowRight'?1:-1))}};
+viewer.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();picture(frameNo+(e.key==='ArrowRight'?1:-1),false)}};
 let touch;
 viewer.addEventListener('touchstart',e=>{touch=e.touches[0]},{passive:true});
 viewer.addEventListener('touchend',e=>{if(!touch)return;const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.4)picture(frameNo+(dx<0?1:-1));touch=null},{passive:true});

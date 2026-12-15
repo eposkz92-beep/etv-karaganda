@@ -191,7 +191,24 @@ function entries(p,field,club=''){
  const byClub=club?new Map(films.filter(f=>f.club===club).map(f=>[keys.get(f.idx),f])):works
  return shelf(p).map(x=>({...x,f:byClub.get(x.k)})).filter(x=>x.f&&(field==='books'?x.views&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:x[field]))
 }
-function grid(rows){return rows.length?'<div class="grid">'+rows.map(({f,score,views,favorite},i)=>'<div>'+card(f,i,1,true,!person)+(favorite?'<div class="starsText">♥ Избранное</div>':'')+(views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')+'</div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')}
+function personalMeta({favorite,score,views,f}){
+ return (favorite?'<div class="starsText">♥ Избранное</div>':'')+(views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')
+}
+function grid(rows){
+ return rows.length?'<div class="grid">'+rows.map((row,i)=>'<div>'+card(row.f,i,1,true,!person)+'<div class="personalMeta">'+personalMeta(row)+'</div></div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')
+}
+function updateLibraryCard(k,cmd){
+ if(current!=='library'||list==='visits')return false
+ if(cmd==='visit')return true
+ const entry=entries(profile,list,filter).find(row=>row.k===k)
+ if(!entry)return false
+ const card=$('personal')?.querySelector('.filmOpen[data-num="'+entry.f.idx+'"]')
+ if(!card)return false
+ const meta=card.closest('.film').nextElementSibling
+ const content=personalMeta(entry)
+ if(meta.innerHTML!==content)meta.innerHTML=content
+ return true
+}
 function most(arr){const counter=new Map();for(const x of arr.filter(Boolean))counter.set(x,(counter.get(x)||0)+1);return [...counter].sort((a,b)=>b[1]-a[1])[0]?.[0]||'—'}
 function overview(p,self){
  const all=shelf(p),seen=all.filter(x=>x.views),scored=all.filter(x=>x.score).sort((a,b)=>b.score-a.score),watched=seen.filter(x=>!x.f.book)
@@ -371,14 +388,22 @@ function item(i,thread){
  })().catch(failure)
 }
 const marks=i=>profile?.shelf[keys.get(i)]
-function syncPosters(){
- for(const b of document.querySelectorAll('[data-mark]'))b.setAttribute('aria-pressed',!!marks(+b.dataset.index)?.[b.dataset.mark])
+function syncPosters(animate=false){
+ for(const b of document.querySelectorAll('[data-mark]')){
+  const pressed=!!marks(+b.dataset.index)?.[b.dataset.mark]
+  if(b.getAttribute('aria-pressed')===String(pressed))continue
+  b.setAttribute('aria-pressed',pressed)
+  b.classList.toggle('saved',pressed&&animate&&!b.closest('[hidden]'))
+ }
 }
+document.addEventListener('animationend',event=>{
+ if(event.animationName==='markSaved')event.target.closest('[data-mark]')?.classList.remove('saved')
+})
 function matchingControl(scope,old){
  if(!scope||!old?.dataset.cmd)return
  return Array.from(scope.querySelectorAll('[data-cmd]')).find(b=>b.dataset.cmd===old.dataset.cmd&&b.dataset.v===old.dataset.v)
 }
-async function change(cmd,v,index=active){
+async function change(cmd,v,index=active,animate=false){
  const k=keys.get(index),seq=epoch
  if(!k||!profile)return
  if(cmd==='visit'){
@@ -402,7 +427,7 @@ async function change(cmd,v,index=active){
   const mine=people.find(p=>p.uid===user.uid);if(mine)mine.shelf=profile.shelf
  }
  if(seq!==epoch)return
- syncPosters()
+ syncPosters(animate&&allowMotion())
  if(dialogEl.open&&keys.get(active)===k){
   const focus=document.activeElement,top=dialogEl.scrollTop
   const inPanel=$('actions')?.contains(focus)
@@ -415,6 +440,7 @@ async function change(cmd,v,index=active){
   }
  }
  if(location.hash==='#profile'&&!person&&['mine','library','discover','top'].includes(current)){
+  if(updateLibraryCard(k,cmd))return
   const focused=document.activeElement?.closest('[data-mark]')
   const pos=focused?Array.from($('personal').querySelectorAll('[data-mark]')).indexOf(focused):-1
   page()
@@ -514,9 +540,9 @@ async function run(el,fn){
 }
 let pending=null,queue=Promise.resolve()
 function saveMark(b,cmd,value,index){
- const seq=epoch
+ const seq=epoch,animate=allowMotion()
  b.setAttribute('aria-busy','true')
- queue=queue.then(()=>seq===epoch&&change(cmd,value,index)).catch(failure).finally(()=>b.removeAttribute('aria-busy'))
+ queue=queue.then(()=>seq===epoch&&change(cmd,value,index,animate)).catch(failure).finally(()=>b.removeAttribute('aria-busy'))
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-mark]')

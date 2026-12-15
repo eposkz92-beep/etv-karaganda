@@ -8,7 +8,38 @@ const digitsForHome=n=>n.toLocaleString('ru').replace(/^([0-9])([0-9]{3})$/,'$1�
 [409,'bg10.webp','Стэнли Кубрик оставляет семью Торрансов на зиму в пустом отеле «Оверлук». Мы возвращались туда дважды.'],
 [273209,'bg12.webp','Макото может исправить любую ошибку прыжком во времени. С этой истории Мамору Хосоды начался наш Аниме-клуб.'],
 [425,'bg0.webp','Рыцарь вызывает Смерть на партию в шахматы. С этого фильма Ингмара Бергмана в Караганде началась история клуба.']];
-function feature(i){let [id,img,desc]=highlights[i],f=byId(id);$('scene').innerHTML='<img class="'+(id?'':'clubphoto')+'" alt="'+(id?'':'Участники киноклуба eTV')+'" fetchpriority="high" '+(id?'':'srcset="gallery/n2-0-cover.webp 660w, gallery/n2-0.webp 1440w" sizes="100vw" ')+'src="'+img+'">';if(!id){$('feature').innerHTML='<div class="enter"><div class="tag">Караганда · с 2013 года</div><h1>Киноклуб eTV</h1><p>'+desc+'</p><div class="actions"><a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>'}else $('feature').innerHTML='<div class="enter"><div class="tag">Караганда  /  '+dateText(f.date)+'</div><h1 class="'+(f.title.length>18?'long':'')+'">'+f.title+'</h1><div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].map(s=>'<span>'+s+'</span>').join('')+'</div><p>'+desc+'</p><div class="actions"><button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>';
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
+let keyboardAction=false,sceneRequest=0
+document.addEventListener('keydown',()=>{keyboardAction=true},true)
+document.addEventListener('pointerdown',()=>{keyboardAction=false},true)
+document.addEventListener('click',e=>{keyboardAction=e.detail===0},true)
+function allowMotion(){return !keyboardAction&&!motionPreference.matches}
+async function feature(i){
+ const request=++sceneRequest,[id,img,desc]=highlights[i],f=byId(id),scene=$('scene')
+ const next=new Image()
+ next.fetchPriority='high'
+ next.alt=id?'':'Участники киноклуба eTV'
+ if(!id){
+  next.className='clubphoto'
+  next.sizes='100vw'
+  next.srcset='gallery/n2-0-cover.webp 660w, gallery/n2-0.webp 1440w'
+ }
+ next.src=img
+ const animate=allowMotion()
+ if(scene.firstElementChild){
+  selectButton($('slides'),i)
+  if(scene.firstElementChild.dataset.slide===String(i))return
+  try{await next.decode()}catch{
+   if(request===sceneRequest)selectButton($('slides'),Number(scene.firstElementChild.dataset.slide))
+   return
+  }
+  if(request!==sceneRequest)return
+ }
+ next.dataset.slide=i
+ scene.classList.toggle('still',!animate)
+ $('feature').classList.toggle('still',!animate)
+ scene.replaceChildren(next)
+ if(!id){$('feature').innerHTML='<div class="enter"><div class="tag">Караганда · с 2013 года</div><h1>Киноклуб eTV</h1><p>'+desc+'</p><div class="actions"><a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>'}else $('feature').innerHTML='<div class="enter"><div class="tag">Караганда  /  '+dateText(f.date)+'</div><h1 class="'+(f.title.length>18?'long':'')+'">'+f.title+'</h1><div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].map(s=>'<span>'+s+'</span>').join('')+'</div><p>'+desc+'</p><div class="actions"><button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>';
  if(!$('slides').childElementCount){
   for(const [j,[key,url]] of highlights.entries()){
    const button=document.createElement('button')
@@ -41,7 +72,7 @@ function posterTools(f){
  }
  return '<div class="quick">'+icon('views',f.book?'Прочитано':'Просмотрено','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')+icon('wish','В закладках','<path d="M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z"/>')+'</div>'
 }
-function card(f,i,count=1,home=false,tools=true){return '<article class="film" style="--delay:'+Math.min(i,10)*.034+'s"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
+function card(f,i,count=1,home=false,tools=true){return '<article class="film"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
 feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');
 function dialog(body){
  const box=$('detail'),opener=document.activeElement
@@ -57,7 +88,26 @@ function dialog(body){
  title.id='detailTitle'
  box.querySelector('.dialogBar span').textContent=title.textContent
  box.onscroll=()=>box.classList.toggle('scrolled',box.scrollTop>60)
+ box.classList.toggle('motionOpen',allowMotion())
  box.showModal();box.scrollTop=0;box.onscroll()
+}
+function closeDialog(box){
+ if(!box)return
+ if(box.id!=='detail'||!allowMotion()||!box.animate){box.close();return}
+ if(box.dataset.leaving)return
+ box.dataset.leaving='true'
+ const exit=box.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(3px)'}],
+  {duration:120,easing:'cubic-bezier(.4,0,1,1)'})
+ const finish=()=>{
+  delete box.dataset.leaving
+  motionPreference.removeEventListener('change',finish)
+  box.removeEventListener('close',finish)
+  exit.cancel()
+  if(box.open)box.close()
+ }
+ box.addEventListener('close',finish,{once:true})
+ motionPreference.addEventListener('change',finish,{once:true})
+ exit.onfinish=finish
 }
 function details(i){
  const f=i<0?archive[-i-1]:films[i],url=kpurl(f);
@@ -131,14 +181,45 @@ const activeFilters=filters.filter(id=>v(id)).length
 $('filterToggle').textContent='Фильтры'+(activeFilters?' · '+activeFilters:'')
 $('filterToggle').classList.toggle('filtered',!!activeFilters)
 $('result').textContent='Записей: '+fmt(matches.length)+($('unique').checked?' · Произведений: '+fmt(results.length):'')
-limit=0;$('cards').innerHTML=results.length?'':'<div class="empty">Ничего не найдено. Попробуйте убрать один из фильтров.</div>';expand()}
+limit=0
+ if(!results.length)$('cards').innerHTML='<div class="empty">Ничего не найдено. Попробуйте убрать один из фильтров.</div>'
+ expand()
+}
+// Keep matching elements and their decoded images when filtering or reordering.
+function reconcileRows(parent,rows,key,render){
+ const existing=new Map(Array.from(parent.children,node=>[node.dataset.rowKey,node]))
+ const wanted=rows.map((row,i)=>{
+  const id=key(row),old=existing.get(id)
+  if(old)return old
+  const template=document.createElement('template')
+  template.innerHTML=render(row,i)
+  const node=template.content.firstElementChild
+  node.dataset.rowKey=id
+  return node
+ })
+ const keep=new Set(wanted)
+ for(const node of existing.values())if(!keep.has(node))node.remove()
+ wanted.forEach((node,i)=>{if(node!==parent.children[i])parent.insertBefore(node,parent.children[i]||null)})
+}
 const catalogLoader='IntersectionObserver' in window?new IntersectionObserver(entries=>{
  if(entries.some(e=>e.isIntersecting)&&location.hash==='#films'&&limit<results.length)expand()
 },{rootMargin:'0px 0px 650px 0px'}):null
 function expand(){
  catalogLoader?.disconnect()
  const slice=results.slice(limit,limit+24)
- $('cards').insertAdjacentHTML('beforeend',slice.map((f,i)=>card(f,i,$('unique').checked?counts.get(f.key):1)).join(''))
+ const count=f=>$('unique').checked?counts.get(f.key):1
+ const render=(f,i)=>card(f,i,count(f))
+ const key=f=>f.idx+'-'+count(f)
+ if(!limit&&slice.length)reconcileRows($('cards'),slice,key,render)
+ else if(slice.length){
+  const batch=document.createElement('template')
+  batch.innerHTML=slice.map(render).join('')
+  Array.from(batch.content.children).forEach((node,i)=>{
+   node.dataset.rowKey=key(slice[i])
+   if(allowMotion())node.classList.add('newBatch')
+  })
+  $('cards').append(batch.content)
+ }
  limit+=slice.length
  const hasNext=limit<results.length
  $('catalogProgress').textContent=results.length>24?'Показано '+fmt(limit)+' из '+fmt(results.length):''
@@ -154,8 +235,7 @@ function restoreStats(data){
  tab=Number.isInteger(data.tab)&&categories[data.tab]?data.tab:0
 }
 restoreStats(readView('stats'))
-const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
-let metricFrame=0
+let metricFrame=0,metricYear=null
 function finishMetrics(){
  cancelAnimationFrame(metricFrame)
  for(const el of $('metrics').querySelectorAll('strong'))el.textContent=fmt(+el.dataset.n)
@@ -163,7 +243,7 @@ function finishMetrics(){
 motionPreference.addEventListener('change',finishMetrics)
 function animateMetrics(){
  cancelAnimationFrame(metricFrame)
- if(motionPreference.matches)return
+ if(!allowMotion())return
  const nodes=$('metrics').querySelectorAll('strong'),start=performance.now()
  function tick(now){
   const progress=Math.max(0,Math.min(1,(now-start)/640))
@@ -174,8 +254,11 @@ function animateMetrics(){
 }
 function stats(index=tab,changed=false){tab=index;let year=$('period').value;if(year&&tab===0)tab=1;if(changed)saveView('stats',{tab,year});
 const ev=events.filter(e=>e[0].startsWith(year)),all=films.filter(f=>f.date.startsWith(year)),subset=all.filter(f=>!f.book&&f.club!=='ТВ-клуб'),known=subset.filter(f=>f.originalSample);
-$('metrics').innerHTML=[[uniq(ev.map(e=>e[0])).length,'Дней встреч'],[ev.length,'Записей в журнале'],[subset.length,'Кинопрограмм'],[Math.floor(known.reduce((n,f)=>n+f.min,0)/60),'Часов кино <span>по данным о '+known.length+' '+(known.length%10===1&&known.length%100!==11?'показе':'показах')+'</span>']].map(([n,s])=>'<div><strong data-n="'+n+'">'+fmt(n)+'</strong>'+s+'</div>').join('');
-animateMetrics()
+if(metricYear!==year){
+ metricYear=year
+ $('metrics').innerHTML=[[uniq(ev.map(e=>e[0])).length,'Дней встреч'],[ev.length,'Записей в журнале'],[subset.length,'Кинопрограмм'],[Math.floor(known.reduce((n,f)=>n+f.min,0)/60),'Часов кино <span>по данным о '+known.length+' '+(known.length%10===1&&known.length%100!==11?'показе':'показах')+'</span>']].map(([n,s])=>'<div><strong data-n="'+n+'">'+fmt(n)+'</strong>'+s+'</div>').join('');
+ animateMetrics()
+}else finishMetrics()
 if(!$('tabs').childElementCount)$('tabs').innerHTML=categories.map((c,i)=>'<button data-site="switchTab" data-num="'+i+'">'+c+'</button>').join('')
 selectButton($('tabs'),tab)
 let field=['date','club','dir','genres','countries','decade'][tab],freq=new Map();
@@ -184,6 +267,7 @@ items=[...freq].sort((a,b)=>tab===0||tab===5?a[0].localeCompare(b[0]):b[1]-a[1])
 let max=Math.max(...items.map(x=>x[1])),bars=tab===0||tab===5;
 let chart=$('charts');chart.innerHTML='<h2>'+['Кинопоказы и программы по годам','Все направления клуба','Режиссёры по числу показов','Жанры фильмов','Страны производства','Когда выходили фильмы'][tab]+'</h2><p>'+(['','', 'Первые 15 позиций по числу показов. ','Показов с данными: '+known.length+'. ','Показов с данными: '+known.length+'. ','Только записи с одним годом выпуска. '][tab])+'Нажмите на столбец или строку, чтобы открыть подборку.</p><div class="'+(bars?'bars':'')+'">'+items.map(([s,n],i)=>'<button class="'+(bars?'':'line')+'" data-site="drill" data-num="'+i+'">'+(bars?n+'<i style="height:'+Math.max(3,n/max*226)+'px"></i>'+s:'<span>'+esc(s)+'</span><i style="width:'+100*n/max+'%"></i><b>'+n+'</b>')+'</button>').join('')+'</div>'
  configureChart(chart,bars)
+ if(allowMotion()&&changed)chart.lastElementChild.classList.add('chartReveal')
 }
 let chartResize
 function configureChart(chart,bars){
@@ -224,7 +308,7 @@ function configureChart(chart,bars){
   const step=plot.children[1]?.offsetLeft-plot.firstElementChild.offsetLeft
   if(!step)return
   const size=Math.max(1,Math.floor(plot.clientWidth/step)-1)
-  plot.scrollTo({left:(Math.round(plot.scrollLeft/step)+dir*size)*step,behavior:motionPreference.matches?'instant':'smooth'})
+  plot.scrollTo({left:(Math.round(plot.scrollLeft/step)+dir*size)*step,behavior:allowMotion()?'smooth':'instant'})
  }
  prev.onclick=()=>move(-1);next.onclick=()=>move(1)
  plot.onscroll=render
@@ -293,6 +377,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('theater').hidde
 document.addEventListener('click',event=>{
  if(event.target.closest('[data-mark]')&&!window.etvAccount){navigate('profile');return}
  const b=event.target.closest('[data-site]');if(!b)return
- const ops={show,music,reset,expand,about,hideMusic,stopStream,closeShow,details,feature,director,switchTab,drill,play,spotify,close:()=>b.closest('dialog')?.close(),refresh:()=>location.reload()}
+ const ops={show,music,reset,expand,about,hideMusic,stopStream,closeShow,details,feature,director,switchTab,drill,play,spotify,close:()=>closeDialog(b.closest('dialog')),refresh:()=>location.reload()}
  if(Object.hasOwn(ops,b.dataset.site))ops[b.dataset.site](Number(b.dataset.num))
 })

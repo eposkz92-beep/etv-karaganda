@@ -18,8 +18,8 @@ body='<div class="chart">'+tag+title+plot+sub+'</div>'}
 let el=document.createElement('section');el.className=t+(t==='photo'&&a.length===1?' solo':'')+(bg==='p16'?' portrait':'');
 el.innerHTML=(bg?photo(bg,'bg')+'<div class="shade"></div>':'')+body+'<header><span>'+s.ch+'</span><span>eTV　/　Караганда</span></header><footer><span>'+(t==='cover'?'2013　—　2026':'Киноклуб　/　eTV')+'</span><span>'+String(pos+1).padStart(2,'0')+'　/　'+slides.length+'</span></footer>';
 let old=main.lastElementChild;main.append(el);if(old)setTimeout(()=>old.remove(),700);
-$('#progress').style.width=100*(pos+1)/slides.length+'%';
-if(t==='num'&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&/^\d[\d ]*$/.test(h)){let n=+h.replaceAll(' ',''),start=performance.now();function tick(now){let f=Math.min(1,Math.max(0,(now-start-220)/1120));el.querySelector('h1').textContent=f===1?h:Math.round(n*(1-(1-f)**3)).toLocaleString('ru');if(f<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}
+$('#progress').style.transform='scaleX('+((pos+1)/slides.length)+')';
+if(t==='num'&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&/^\d[\d ]*$/.test(h)){let n=+h.replaceAll(' ',''),start=performance.now();function tick(now){if(!el.isConnected)return;if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.querySelector('h1').textContent=h;return}let f=Math.min(1,Math.max(0,(now-start-220)/1120));el.querySelector('h1').textContent=f===1?h:Math.round(n*(1-(1-f)**3)).toLocaleString('ru');if(f<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}
 if(started)effect();schedule()
 }
 function schedule(){clearTimeout(timer);if(autoplay&&started&&intro.hidden&&!menu.open&&pos<slides.length-1)timer=setTimeout(()=>render(pos+1),slides[pos].data?16500:12500)}

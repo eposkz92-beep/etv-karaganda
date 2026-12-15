@@ -107,8 +107,13 @@ header #profileLink::before{filter:brightness(.12)}
 .quick [data-mark=views][aria-pressed=true] path{stroke:var(--gold)}
 .quick button[aria-busy=true]{border-style:dashed;cursor:progress}
 .film button:focus-visible,#memberUI .quick button:focus-visible{outline:3px solid white;outline-offset:2px;box-shadow:0 0 0 6px var(--focus-edge)}
-@media(hover:hover){.quick button:hover{transform:scale(1.09);border-color:var(--gold)}}
-@media(prefers-reduced-motion:no-preference){.quick button{transition:transform .16s ease}}
+@media(hover:hover){.quick button:hover{border-color:var(--gold)}}
+@keyframes markSaved{from{opacity:.35;transform:scale(.9)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ .quick button{transition:transform .14s cubic-bezier(.22,1,.36,1)}
+ .quick button:active:not(:focus-visible){transform:scale(.94)}
+ .quick button.saved svg{animation:markSaved .15s cubic-bezier(.22,1,.36,1) backwards}
+}
 @media(prefers-reduced-motion:reduce){.film{animation:none}.film:hover img{transform:none}}
 .numbers button,.breakdown button{text-align:left;font-variant-numeric:tabular-nums}
 .numbers button:hover,.breakdown button:hover{background:#282830;box-shadow:inset 0 0 0 1px var(--gold)}

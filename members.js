@@ -153,7 +153,7 @@ async function session(account){
  if(preferences){preferences.close();preferences=null;useViews(null)}
  const seq=++epoch;if(!account)mode='login';person=null;user=account;profile=null;recent=[];people=[];links=[];visits=new Set();names.clear();ready=false;current='mine';list='views';filter='';libraryPage=1;opened=false
  syncPosters();ui.innerHTML=loading;link.textContent=user?'Кабинет':'Войти'
- if(dialogEl.open&&dialogEl.querySelector('#actions'))dialogEl.close()
+ if(dialogEl.open&&dialogEl.querySelector('#actions,#visitDates'))dialogEl.close()
  if(user?.emailVerified){
   const d=await getDoc(P())
   if(seq!==epoch)return
@@ -443,7 +443,33 @@ function item(i,thread){
  })().catch(failure)
 }
 const marks=i=>profile?.shelf[keys.get(i)]
+const attended=i=>visits.has(eventKeys.get(i))
+const ticketIds=button=>button.dataset.events.split(',').map(Number)
+function syncAttendance(){
+ for(const button of document.querySelectorAll('[data-events]')){
+  const pressed=ticketIds(button).some(attended)
+  if(button.getAttribute('aria-pressed')!==String(pressed))button.setAttribute('aria-pressed',pressed)
+ }
+ for(const button of document.querySelectorAll('#visitDates [data-cmd=visit]')){
+  const pressed=attended(+button.dataset.v)
+  button.classList.toggle('on',pressed)
+  button.setAttribute('aria-pressed',pressed)
+ }
+}
+function chooseVisit(button){
+ const index=+button.dataset.index
+ if(!profile){pending=index;openProfile();return}
+ const ids=ticketIds(button)
+ if(ids.length===1){saveMark(button,'visit',String(index),index);return}
+ const dates=ids.sort((a,b)=>films[b].date.localeCompare(films[a].date)).map(i=>{
+  const f=films[i]
+  return action('visit',dateText(f.date)+' · '+esc(f.club),i,'visitItem')
+ })
+ dialog('<section id="visitDates"><h2>'+esc(films[index].title)+'</h2>'+txt('Отметьте встречи, которые вы посещали. Эти даты видите только вы.')+dates.join('')+'<button type="button" class="btn" data-site="close">Готово</button></section>')
+ syncAttendance()
+}
 function syncPosters(animate=false){
+ syncAttendance()
  for(const b of document.querySelectorAll('[data-mark]')){
   const row=marks(+b.dataset.index)
   if(b.dataset.mark==='wish'){
@@ -501,8 +527,9 @@ async function change(cmd,v,index=active,animate=false){
   const mine=people.find(p=>p.uid===user.uid);if(mine)mine.shelf=profile.shelf
  }
  if(seq!==epoch)return
- syncPosters(animate&&allowMotion())
- if(dialogEl.open&&keys.get(active)===k){
+ if(cmd==='visit')syncAttendance()
+ else syncPosters(animate&&allowMotion())
+ if(dialogEl.open&&dialogEl.querySelector('#actions')&&keys.get(active)===k){
   const focus=document.activeElement,top=dialogEl.scrollTop
   const inPanel=$('actions')?.contains(focus)
   item(active,document.querySelector('#thread textarea')?$('thread'):null)
@@ -514,6 +541,11 @@ async function change(cmd,v,index=active,animate=false){
   }
  }
  if(location.hash==='#profile'&&!person&&['mine','library','discover','top'].includes(current)){
+  if(cmd==='visit'&&current==='mine'&&$('personal').querySelector('.numbers')){
+   const value=$('personal').querySelector('.numbers [data-v=visits] strong')
+   if(value)value.textContent=new Set(films.filter(f=>attended(f.idx)).map(f=>f.date)).size
+   return
+  }
   if(updateLibraryCard(k,cmd))return
   const focused=document.activeElement?.closest('[data-mark]')
   const pos=focused?Array.from($('personal').querySelectorAll('[data-mark]')).indexOf(focused):-1
@@ -629,6 +661,8 @@ function saveMark(b,cmd,value,index){
  queue=queue.then(()=>seq===epoch&&change(cmd,value,index,animate)).catch(failure).finally(()=>b.removeAttribute('aria-busy'))
 }
 document.addEventListener('click',e=>{
+ const ticket=e.target.closest('[data-events]')
+ if(ticket){chooseVisit(ticket);return}
  const b=e.target.closest('[data-mark]')
  if(b){
   const index=+b.dataset.index,field=b.dataset.mark
@@ -639,7 +673,7 @@ document.addEventListener('click',e=>{
  const target=e.target.closest('[data-cmd]')
  if(target&&['toggle','visit','repeat','rate','adjust'].includes(target.dataset.cmd)){
   if(target.getAttribute('aria-disabled')==='true')return
-  saveMark(target,target.dataset.cmd,target.dataset.v,active);return
+  saveMark(target,target.dataset.cmd,target.dataset.v,target.dataset.cmd==='visit'?+target.dataset.v:active);return
  }
  if(target)run(target,async()=>{
   const {cmd}=target.dataset
@@ -653,5 +687,5 @@ document.addEventListener('submit',e=>{
  if(!e.target.matches('[data-form]'))return
  e.preventDefault();run(e.submitter,()=>submit(e.target))
 })
-window.etvAccount={page,item,marks}
+window.etvAccount={page,item,marks,attended}
 init().catch(()=>{ui.innerHTML='<h2>Кабинет временно недоступен</h2>'+txt('Проверьте подключение и обновите страницу. Каталог доступен без входа.')})

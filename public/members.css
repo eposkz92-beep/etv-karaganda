@@ -245,3 +245,31 @@ header #profileLink[aria-current]{box-shadow:0 0 0 3px var(--canvas),0 0 0 5px v
  #personal .recentWorks .grid>div:nth-child(n+3){display:none}
  #personal .listChoices[aria-label="Сообщество"]{display:grid;grid-template-columns:1fr 1fr}
 }
+
+/* A separate control over the poster, never nested in the details button. */
+.ticketLayer{position:absolute;inset:0 0 auto;aspect-ratio:2/3;display:flex;align-items:end;justify-content:center;pointer-events:none;padding-bottom:4px}
+.ticket{display:grid;place-items:center;pointer-events:auto;min-height:44px;max-width:100%;padding:0 4px;touch-action:manipulation}
+.ticket span{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:33px;padding:5px 13px;background:#0b0c10ed;color:#ffda86;border:1px solid #ffca62b3;border-radius:22px;font:700 13px/1.2 Man,sans-serif;box-shadow:0 2px 10px #0006}
+.ticket svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ticket .chevron{width:13px;margin-left:-2px}
+.ticket .tick,.ticket[aria-pressed=true] .stub{display:none}
+.ticket[aria-pressed=true] .tick{display:block;stroke-width:2.7}
+.ticket[aria-pressed=true] span{color:var(--on-gold);background:var(--gold);border-color:var(--gold)}
+.ticket[aria-busy=true] span{border-style:dashed;cursor:progress}
+.ticket:focus-visible{border-radius:25px}
+.film:has(.ticket) .coverbook{padding-bottom:51px}
+.film:has(.ticket) .fallback{padding-bottom:54px}
+#visitDates .visitItem{text-align:left;display:flex;align-items:center;gap:12px}
+#visitDates .visitItem::before{content:"";width:16px;height:16px;flex:none;border:1px solid currentColor;border-radius:50%}
+#visitDates .visitItem.on::before{content:"✓";display:grid;place-items:center;font-size:12px;font-weight:700}
+#visitDates .btn{margin:14px 0 6px}
+@container (max-width:165px){
+ .ticket span{padding-inline:9px;gap:4px;font-size:12px}
+ .film .coverbook em{-webkit-line-clamp:1}
+ .film .coverbook strong{-webkit-line-clamp:2}
+}
+@media(hover:hover){.ticket:hover span{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}}
+@media(prefers-reduced-motion:no-preference){
+ .ticket span{transition:transform .14s cubic-bezier(.22,1,.36,1),background-color .14s cubic-bezier(.22,1,.36,1)}
+ .ticket:active:not(:focus-visible) span{transform:scale(.96)}
+}

@@ -70,7 +70,17 @@ with sync_playwright() as w:
  email='sync'+str(random.randrange(1000000000))+'@example.test'
  p=signup('Тест Анна',1440,email)
  assert p.is_visible('.welcome') and not p.locator('.numbers,.faces,.who small').count()
- sync_check(p,email);work(p);p.click('[data-cmd=visit]');p.wait_for_selector('[data-cmd=visit].on')
+ sync_check(p,email)
+ p.goto(root+'#films');p.fill('#query','Седьмая печать')
+ ticket=p.locator('#cards .ticket[aria-haspopup]').first
+ ticket.click();p.wait_for_selector('#visitDates')
+ first=p.locator('#visitDates .visitItem').first
+ first.click();p.wait_for_selector('#visitDates .on')
+ assert ticket.get_attribute('aria-pressed')=='true'
+ first.click();p.wait_for_selector('#visitDates .on',state='detached');p.keyboard.press('Escape')
+ p.fill('#query','Интерстеллар');p.click('#cards .ticket');p.wait_for_selector('#cards .ticket[aria-pressed=true]')
+ assert not p.is_visible('#detail') and not p.locator('#cards [data-mark=views][aria-pressed=true]').count()
+ work(p);p.wait_for_selector('#actions [data-cmd=visit].on')
  p.fill('#thread textarea','Хороший фильм!');p.click('#actions [data-v=favorite]');p.wait_for_selector('#actions [data-v=favorite].on');assert p.input_value('#thread textarea')=='Хороший фильм!';p.click('#thread form button');p.wait_for_selector('article .post');p.keyboard.press('Escape');p.click('#profileLink');p.wait_for_selector('.numbers');print(p.inner_text('.numbers'))
  p.wait_for_selector('#forYou .film');assert 'Интерстеллар' in p.inner_text('#personal section:first-of-type')
  assert 'Интерстеллар' not in p.inner_text('#forYou')

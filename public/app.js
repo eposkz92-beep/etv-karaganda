@@ -76,7 +76,22 @@ function posterTools(f){
  }
  return '<div class="quick">'+icon('views',f.book?'Прочитано':'Просмотрено','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>')+icon('wish',planLabel(f,m),'<path d="M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z"/>')+icon('favorite','Любимые','<path d="M12 21 3.8 13C-2 6.7 6 0 12 6.5 18 0 26 6.7 20.2 13Z"/>')+'</div>'
 }
-function card(f,i,count=1,home=false,tools=true){return '<article class="film"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f):'')+'</article>'}
+function visitEvents(f,count,home){
+ const all=groups.get(f.key)||[f]
+ if(home)return all
+ if(count===1)return [f]
+ return all.filter(event=>matches.includes(event))
+}
+function attendance(f,count,home){
+ const events=visitEvents(f,count,home)
+ const selected=events.some(x=>window.etvAccount?.attended?.(x.idx))
+ const multiple=events.length>1
+ const label=esc('Посещал · '+f.title+' · '+(multiple?'Выбрать даты':dateText(f.date)+' · '+f.club))
+ return '<div class="ticketLayer"><button type="button" class="ticket" data-events="'+events.map(x=>x.idx).join(',')+'" data-index="'+f.idx+'" aria-pressed="'+selected+'" aria-label="'+label+'" title="'+label+'" '+(multiple?'aria-haspopup="dialog"':'')+'>'+
+  '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stub" d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6zM15 6v2m0 3v2m0 3v2"/><path class="tick" d="m4 12 5 5L20 6"/></svg>Посещал'+
+  (multiple?'<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>':'')+'</span></button></div>'
+}
+function card(f,i,count=1,home=false,tools=true){return '<article class="film"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f)+attendance(f,count,home):'')+'</article>'}
 feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');
 function dialog(body){
  const box=$('detail'),opener=document.activeElement
@@ -213,7 +228,7 @@ function expand(){
  const slice=results.slice(limit,limit+24)
  const count=f=>$('unique').checked?counts.get(f.key):1
  const render=(f,i)=>card(f,i,count(f))
- const key=f=>f.idx+'-'+count(f)
+ const key=f=>visitEvents(f,count(f),false).map(x=>x.idx).join(',')
  if(!limit&&slice.length)reconcileRows($('cards'),slice,key,render)
  else if(slice.length){
   const batch=document.createElement('template')
@@ -379,7 +394,7 @@ function about(){dialog('<h2>Об архиве</h2><p>Журнал клуба eT
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('theater').hidden)closeShow()});
 
 document.addEventListener('click',event=>{
- if(event.target.closest('[data-mark]')&&!window.etvAccount){navigate('profile');return}
+ if(event.target.closest('[data-mark],[data-events]')&&!window.etvAccount){navigate('profile');return}
  const b=event.target.closest('[data-site]');if(!b)return
  const ops={show,music,reset,expand,about,hideMusic,stopStream,closeShow,details,feature,director,switchTab,drill,play,spotify,close:()=>closeDialog(b.closest('dialog')),refresh:()=>location.reload()}
  if(Object.hasOwn(ops,b.dataset.site))ops[b.dataset.site](Number(b.dataset.num))

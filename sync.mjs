@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-const source='https://docs.google.com/spreadsheets/d/'+process.env.SHEET_ID+'/export?format=csv&gid=0&range=A:E';
+const source='https://docs.google.com/spreadsheets/d/'+process.env.SHEET_ID+'/export?format=csv&gid=0&range=A:F';
 const clubs=['Киноклуб','Книжный клуб','Артхаус-клуб','Аниме-клуб','Хоррор-клуб','ТВ-клуб','Мульт-клуб','Философский клуб','Ностальжи-клуб'];
 function csv(text){
  let rows=[],row=[],s='',quoted=false;
@@ -14,19 +14,38 @@ function csv(text){
 }
 function parse(text,day){
  const data=csv(text),head=data.shift();
- if(head?.length!==5||head[0]!=='Дата'||!head[1].startsWith('Название')||head[4]!=='Клуб')throw Error('header');
+ if(head?.length!==6||head[5]!=='Примечание'||head[0]!=='Дата'||!head[1].startsWith('Название')||head[4]!=='Клуб')throw Error('header');
+ const notes=new Map();
  let rows=[],seen=new Set(),skipped=0;
- for(const [date,title,author,year,club] of data){
+ for(const [date,title,author,year,club,note] of data){
   if(!title||!date||!club)continue;
   let m=date.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   if(!m||!clubs.includes(club)){skipped++;continue}
   const iso=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
   if(iso>day||iso<'2013-02-09'||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)continue;
+  if(note){
+   const label=note.replace(/,\s*инициатор.*$/iu,'')
+    .replace(/^у Коли был юбилей.*/i,'Отмечали 25-летие участника клуба')
+    .replace(/^Отмечали день рождения Сергея.*/i,'Отмечали день рождения участника клуба')
+    .replace(/^Отмечали день рождение киноклуба.*/i,'Праздновали два дня рождения — киноклуба и одной из участниц')
+    .replace(/^С января 2026 по июнь 2026.*/,'На первое полугодие 2026 года у журнала сменился редактор')
+    .replace(/^Алексей принес фильмоскоп.*/,'Принесли фильмоскоп и смотрели диафильмы')
+    .replace(/^(смотрели два фильма в один день|в один день смотрели два фильма)$/i,'Два фильма за один день')
+    .replace('100-ая прочитанная книга в Книжном клубе','Сотая книга Книжного клуба')
+    .replace('Отмечали 1000-ую встречу в Клубе!','Тысячная встреча клуба')
+    .replace('2025.10.11 умерла Дайан Китон','Памяти Дайан Китон (11.10.2025)')
+    .replace('Умер Дэвид Линч','Памяти Дэвида Линча')
+    .replace('ДР Киноклуба','день рождения Киноклуба')
+    .replace('кинотератр','кинотеатр').slice(0,600);
+   if(!notes.has(iso))notes.set(iso,{lines:new Set(),titles:[]});
+   notes.get(iso).titles.push(title);
+   notes.get(iso).lines.add(label[0].toUpperCase()+label.slice(1))
+  }
   let row=[iso,club,title,author,year],id=JSON.stringify(row);
   if(!seen.has(id)){rows.push(row);seen.add(id)}
  }
  if(rows.length<1100||!rows.some(r=>r[0]==='2013-02-09'&&r[2]==='Седьмая печать'))throw Error('partial');
- return {rows:rows.sort((a,b)=>a[0].localeCompare(b[0])),skipped}
+ return {notes:[...notes].sort(([a],[b])=>a.localeCompare(b)).map(([date,{lines,titles}])=>({date,lines:[...lines],titles})),rows:rows.sort((a,b)=>a[0].localeCompare(b[0])),skipped}
 }
 const norm=x=>x.toLowerCase().replaceAll('ё','е').replace(/[^\p{L}\p{N}]/gu,'');
 async function extra(r,secret){
@@ -45,7 +64,7 @@ async function refresh(env,previous){
  const res=await fetch(source,{redirect:'follow',signal:AbortSignal.timeout(22000),headers:{'Cache-Control':'no-cache'}});
  if(!res.ok)throw Error('source');
  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Almaty'}).format(new Date());
- const {rows,skipped}=parse(await res.text(),day);
+ const {rows,notes,skipped}=parse(await res.text(),day);
  if(previous&&rows.length<previous.rows.length-4)throw Error('unexpected deletion');
  let extras={},budget=10;
  for(let r of rows){
@@ -54,7 +73,7 @@ async function refresh(env,previous){
   if(previous?.extras[k])extras[k]=previous.extras[k];
   else if(budget-->0)try{extras[k]=await extra(r,env.TMDB_API_KEY)}catch{}
  }
- const result={checked:new Date().toISOString(),through:day,rows,extras,skipped};
+ const result={checked:new Date().toISOString(),through:day,rows,notes,extras,skipped};
  return result
 }
 const stamp=r=>({checked:r.checked,count:r.rows.length,last:r.rows.at(-1)[0],skipped:r.skipped});

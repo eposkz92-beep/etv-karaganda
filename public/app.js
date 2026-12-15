@@ -2,55 +2,93 @@ archive.forEach((f,i)=>f.idx=-i-1);
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),clean=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9]/g,''),dateText=s=>new Date(s+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'}),duration=n=>n?(Math.floor(n/60)?Math.floor(n/60)+' ч ':'')+(n%60?n%60+' мин':''):'',fmt=n=>n.toLocaleString('ru'),uniq=a=>[...new Set(a)],dec=f=>f.year?Math.floor(f.year/10)*10+'-е':'',byId=id=>films.find(f=>f.id===id)||archive.find(f=>f.id===id);
 const groups=new Map();
 films.forEach((f,i)=>{f.idx=i;f.key=(f.id&&(!f.tv||!f.title.match(/сезон|Коломбо|Королевство|зеркало/i))?f.id:null)||[clean(f.title),f.year,clean(f.dir),f.year?'':i].join('|');if(!groups.has(f.key))groups.set(f.key,[]);groups.get(f.key).push(f)});
-const digitsForHome=n=>n.toLocaleString('ru').replace(/^([0-9])([0-9]{3})$/,'$1 $2');const highlights=[
-[0,'gallery/n2-0.webp','С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.'],
-[258687,'space.webp','Купер отправляется за пределы Солнечной системы, чтобы найти новый дом для человечества. На Земле его ждёт дочь, для которой время идёт совсем иначе.'],
-[409,'bg10.webp','Стэнли Кубрик оставляет семью Торрансов на зиму в пустом отеле «Оверлук». Мы возвращались туда дважды.'],
-[273209,'bg12.webp','Макото может исправить любую ошибку прыжком во времени. С этой истории Мамору Хосоды начался наш Аниме-клуб.'],
-[425,'bg0.webp','Рыцарь вызывает Смерть на партию в шахматы. С этого фильма Ингмара Бергмана в Караганде началась история клуба.']];
+const digitsForHome=n=>n.toLocaleString('ru').replace(/^([0-9])([0-9]{3})$/,'$1 $2');
+const latest=films.findLast(f=>!f.book&&!f.tv&&f.club!=='ТВ-клуб'&&f.year&&!/^Фестивал/i.test(f.title))
+const firstFilm=byId(425)
+const photoCount=photoAlbums.reduce((n,a)=>n+a.pics.length,0)
+const highlights=[
+ {title:'Киноклуб eTV',tag:'Караганда · с 2013 года',img:'gallery/n2-0.webp',photo:true,
+ text:'С 2013 года собираемся в Караганде, чтобы смотреть кино, читать книги и обсуждать их вместе. В архиве '+digitsForHome(films.length)+' записей по девяти направлениям.',
+ actions:'<a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button>'},
+ {title:'Фотохроника',tag:'Караганда · '+fmt(photoCount)+' фото',img:'gallery/n8-0.webp',photo:true,
+ text:'Показы, выездные встречи и дни рождения клуба. Выберите год и откройте альбом, чтобы увидеть, кто был в зале.',
+ actions:'<a href="#photos" class="btn">Смотреть альбомы</a>'},
+ {title:'Инфографика',tag:'Архив eTV · с 2013 года',img:'show/b38.jpg',
+ text:'Как менялся наш репертуар? Сравните годы, жанры и режиссёров или пройдите путь клуба от первого показа до сегодняшнего дня.',
+ actions:'<button class="btn" data-site="overview">К графикам</button><button class="btn secondary" data-site="life">Линия жизни</button>'},
+ {title:latest.title,tag:'Последний показ · '+dateText(latest.date),img:latest.poster||'bg27.webp',film:latest,poster:!!latest.poster,
+ text:[latest.dir,latest.club].filter(Boolean).join(' · ')},
+ {title:firstFilm.title,tag:'Первый показ · '+dateText(firstFilm.date),img:'bg0.webp',film:firstFilm,
+ text:'Рыцарь вызывает Смерть на партию в шахматы. С этого фильма Ингмара Бергмана в Караганде началась история клуба.'}
+]
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
 let keyboardAction=false,sceneRequest=0
 document.addEventListener('keydown',()=>{keyboardAction=true},true)
 document.addEventListener('pointerdown',()=>{keyboardAction=false},true)
 document.addEventListener('click',e=>{keyboardAction=e.detail===0},true)
 function allowMotion(){return !keyboardAction&&!motionPreference.matches}
-async function feature(i){
- const request=++sceneRequest,[id,img,desc]=highlights[i],f=byId(id),scene=$('scene')
+const hero=document.querySelector('.hero'),autoSlide=$('autoSlide')
+let paused=motionPreference.matches,inView=false,clockId,slideIndex=0
+function cue(){
+ clearTimeout(clockId)
+ autoSlide.title=paused?'Запустить слайд-шоу':'Приостановить слайд-шоу'
+ autoSlide.setAttribute('aria-label',autoSlide.title)
+ autoSlide.classList.toggle('paused',paused)
+ hero.classList.remove('playing')
+ if(paused||!inView||document.hidden||$('home').hidden||!$('theater').hidden||document.querySelector('dialog[open]')||$('feature').contains(document.activeElement))return
+ void hero.offsetWidth
+ hero.classList.add('playing')
+ clockId=setTimeout(()=>feature((slideIndex+1)%highlights.length),8000)
+}
+autoSlide.onclick=()=>{paused=!paused;cue()}
+motionPreference.addEventListener('change',()=>{paused=motionPreference.matches;cue()})
+new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;cue()}).observe(hero)
+new MutationObserver(cue).observe($('theater'),{attributes:true,attributeFilter:['hidden']})
+document.addEventListener('visibilitychange',cue)
+document.addEventListener('toggle',e=>{if(e.target.matches?.('dialog'))cue()},true)
+$('feature').addEventListener('focusin',cue)
+$('feature').addEventListener('focusout',()=>queueMicrotask(cue))
+for(const [j,item] of highlights.entries()){
+ const button=document.createElement('button')
+ button.title=item.title
+ button.setAttribute('aria-label',button.title)
+ button.dataset.site='feature';button.dataset.num=j
+ button.style.backgroundImage='url("'+(item.photo?item.img.replace('.webp','-cover.webp'):item.img)+'")'
+ $('slides').append(button)
+}
+async function feature(i,manual=false){
+ if(manual)paused=true
+ clearTimeout(clockId)
+ const request=++sceneRequest,item=highlights[i],f=item.film,scene=$('scene')
  const next=new Image()
  next.fetchPriority='high'
- next.alt=id?'':'Участники киноклуба eTV'
- if(!id){
+ next.alt=''
+ if(item.photo){
   next.className='clubphoto'
   next.sizes='100vw'
-  next.srcset='gallery/n2-0-cover.webp 660w, gallery/n2-0.webp 1440w'
+  next.srcset=item.img.replace('.webp','-cover.webp')+' 660w, '+item.img+' 1440w'
  }
- next.src=img
- const animate=allowMotion()
+ next.src=item.img
+ selectButton($('slides'),i)
  if(scene.firstElementChild){
-  selectButton($('slides'),i)
-  if(scene.firstElementChild.dataset.slide===String(i))return
-  try{await next.decode()}catch{
-   if(request===sceneRequest)selectButton($('slides'),Number(scene.firstElementChild.dataset.slide))
-   return
-  }
+  if(scene.firstElementChild.dataset.slide===String(i)){cue();return}
+  try{await next.decode()}catch{next.removeAttribute('srcset');next.src='gallery/n2-0.webp'}
   if(request!==sceneRequest)return
+  if(!manual&&(paused||$('feature').contains(document.activeElement))){selectButton($('slides'),slideIndex);cue();return}
  }
+ slideIndex=i
  next.dataset.slide=i
+ const animate=allowMotion()
  scene.classList.toggle('still',!animate)
  $('feature').classList.toggle('still',!animate)
+ const old=scene.firstElementChild
  scene.replaceChildren(next)
- if(!id){$('feature').innerHTML='<div class="enter"><div class="tag">Караганда · с 2013 года</div><h1>Киноклуб eTV</h1><p>'+desc+'</p><div class="actions"><a href="#films" class="btn">Открыть каталог</a><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>'}else $('feature').innerHTML='<div class="enter"><div class="tag">Караганда  /  '+dateText(f.date)+'</div><h1 class="'+(f.title.length>18?'long':'')+'">'+f.title+'</h1><div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].map(s=>'<span>'+s+'</span>').join('')+'</div><p>'+desc+'</p><div class="actions"><button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><button class="btn secondary" data-site="show"><i class="play"></i>Презентация</button></div></div>';
- if(!$('slides').childElementCount){
-  for(const [j,[key,url]] of highlights.entries()){
-   const button=document.createElement('button')
-   button.title=key?byId(key).title:'Киноклуб eTV'
-   button.setAttribute('aria-label',button.title)
-   button.dataset.site='feature';button.dataset.num=j
-   button.style.backgroundImage='url('+(key?'previews/'+url:'gallery/n2-0-cover.webp')+')'
-   $('slides').append(button)
-  }
- }
- selectButton($('slides'),i)
+ if(item.poster){next.className='blurred';const cover=next.cloneNode();cover.className='oneSheet';scene.append(cover)}
+ if(old&&animate){old.alt='';scene.append(old);const fade=old.animate([{opacity:1},{opacity:0}],{duration:650,fill:'both'});fade.onfinish=()=>old.remove()}
+ const info=f?'<div class="info">'+[f.year,duration(f.min),...f.genres.slice(0,2)].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':''
+ const actions=item.actions||'<button class="btn" data-site="details" data-num="'+f.idx+'">О фильме</button><a class="btn secondary" href="#films">Все фильмы</a>'
+ $('feature').innerHTML='<div class="enter"><div class="tag">'+esc(item.tag)+'</div><h1 class="'+(item.title.length>16?'long':'')+'">'+esc(item.title)+'</h1>'+info+'<p>'+esc(item.text)+'</p><div class="actions">'+actions+'</div></div>'
+ cue()
 }
 function selectButton(group,index){
  Array.from(group.children).forEach((button,j)=>{
@@ -246,7 +284,7 @@ function expand(){
  if(hasNext&&catalogLoader&&location.hash==='#films')catalogLoader.observe($('catalogEnd'))
 }
 for(let id of filters.concat(['sort','unique','query']))$(id).addEventListener('input',()=>{drillFilter=null;catalog(true)});
-const categories=['По годам','Направления','Режиссёры','Жанры','Страны','Десятилетия'];
+const categories=['По годам','Направления','Режиссёры','Жанры','Страны','Десятилетия','Линия жизни'];
 let tab=0,items=[]
 function restoreStats(data){
  $('period').value=''
@@ -280,6 +318,9 @@ if(metricYear!==year){
 }else finishMetrics()
 if(!$('tabs').childElementCount)$('tabs').innerHTML=categories.map((c,i)=>'<button data-site="switchTab" data-num="'+i+'">'+c+'</button>').join('')
 selectButton($('tabs'),tab)
+lifeObserver?.disconnect()
+$('charts').classList.toggle('story',tab===6)
+if(tab===6){chartResize?.disconnect();renderLife(year);return}
 let field=['date','club','dir','genres','countries','decade'][tab],freq=new Map();
 for(let f of (tab===1?all:tab===3||tab===4?known:subset)){let values=tab===0?[f.date.slice(0,4)]:tab===5?[dec(f)]:[f[field]].flat();for(let s of values)if(s)freq.set(s,(freq.get(s)||0)+1)}
 items=[...freq].sort((a,b)=>tab===0||tab===5?a[0].localeCompare(b[0]):b[1]-a[1]);if(tab===2)items=items.slice(0,15);
@@ -288,6 +329,53 @@ let chart=$('charts');chart.innerHTML='<h2>'+['Кинопоказы и прог�
  configureChart(chart,bars)
  if(allowMotion()&&changed)chart.lastElementChild.classList.add('chartReveal')
 }
+let lifeObserver
+function renderLife(period){
+ const chart=$('charts'),list=milestones.filter(m=>m.date.startsWith(period))
+ const years=uniq(list.map(m=>m.date.slice(0,4)))
+ chart.innerHTML='<h2>Линия жизни</h2><p>'+(list.length?'Даты из примечаний к журналу встреч · '+list.length:period?'За этот год нет примечаний.':'В этой версии журнала нет примечаний.')+'</p>'+
+ '<div class="yearRail">'+(period?'<button data-year="">Все годы</button>':'')+years.map(y=>'<button data-year="'+y+'">'+y+'</button>').join('')+'</div>'+
+ years.map(y=>'<section class="chapter" id="life-'+y+'"><h3>'+y+'</h3>'+list.filter(m=>m.date.startsWith(y)).map(momentCard).join('')+'</section>').join('')
+ if(!motionPreference.matches){
+  lifeObserver=new IntersectionObserver(entries=>{
+   for(const entry of entries)if(entry.isIntersecting){
+    entry.target.classList.add('lit')
+    lifeObserver.unobserve(entry.target)
+   }
+  },{rootMargin:'0px 0px -4%'})
+  chart.querySelectorAll('.moment').forEach(el=>lifeObserver.observe(el))
+ }
+}
+function momentCard({date,lines,titles}){
+ const works=films.filter(f=>f.date===date&&titles.includes(f.title))
+ const album=photoAlbums.find(a=>a.date===date)
+ const poster=works.find(f=>f.poster)
+ const image=album?'<button class="memoryPhoto" data-memory="'+esc(album.id)+'" aria-label="Открыть альбом за '+dateText(date)+'"><img loading="lazy" src="gallery/'+esc(album.cover)+'-cover.webp" alt=""><span>'+album.pics.length+' фото ↗</span></button>':
+ poster?'<button class="memoryPoster" data-site="details" data-num="'+poster.idx+'" aria-label="'+esc(poster.title)+'"><img loading="lazy" src="'+esc(poster.poster)+'" alt=""></button>':''
+ return '<article class="moment"><div><time datetime="'+date+'">'+dateText(date)+'</time><h4>'+lines.map(esc).join('<br>')+'</h4><div class="works">'+works.map(f=>'<button data-site="details" data-num="'+f.idx+'">'+esc(f.title)+' ↗</button>').join('')+'</div></div>'+image+'</article>'
+}
+$('charts').addEventListener('click',e=>{
+ const target=e.target.closest('[data-year],[data-memory]')
+ if(!target)return
+ if(target.dataset.memory){window.openAlbum?.(target.dataset.memory);return}
+ const year=target.dataset.year
+ for(const btn of $('charts').querySelectorAll('[data-year]'))btn.removeAttribute('aria-current')
+ target.setAttribute('aria-current','true')
+ if(!year){$('period').value='';stats(6,true)}
+ const section=year?$('life-'+year):$('charts')
+ focusSection(section)
+ const top=section.getBoundingClientRect().top+scrollY-78
+ if(!allowMotion())scrollTo({top,behavior:'instant'})
+ else{
+  const start=scrollY,now=performance.now()
+  const jump=t=>{
+   const x=Math.min(1,Math.max(0,(t-now)/480))
+   scrollTo({top:start+(top-start)*(1-(1-x)**3),behavior:'instant'})
+   if(x<1&&document.activeElement===section)requestAnimationFrame(jump)
+  }
+  requestAnimationFrame(jump)
+ }
+})
 let chartResize
 function configureChart(chart,bars){
  chartResize?.disconnect()
@@ -339,6 +427,12 @@ function configureChart(chart,bars){
   render()
  }
  chartResize=new ResizeObserver(fit);chartResize.observe(plot);fit()
+}
+function openStats(index){
+ $('period').value=''
+ tab=index
+ saveView('stats',{tab,year:''})
+ navigate('stats')
 }
 function switchTab(i){if(!i)$('period').value='';stats(i,true)}
 function drill(i){reset();drillFilter=tab;$('date').value=$('period').value;$(drillFields[tab]).value=items[i][0];$('unique').checked=false;catalog(true);navigate('films')}
@@ -396,6 +490,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('theater').hidde
 document.addEventListener('click',event=>{
  if(event.target.closest('[data-mark],[data-events]')&&!window.etvAccount){navigate('profile');return}
  const b=event.target.closest('[data-site]');if(!b)return
- const ops={show,music,reset,expand,about,hideMusic,stopStream,closeShow,details,feature,director,switchTab,drill,play,spotify,close:()=>closeDialog(b.closest('dialog')),refresh:()=>location.reload()}
+ const ops={show,music,reset,expand,about,hideMusic,stopStream,closeShow,details,feature:i=>feature(i,true),overview:()=>openStats(0),life:()=>openStats(6),director,switchTab,drill,play,spotify,close:()=>closeDialog(b.closest('dialog')),refresh:()=>location.reload()}
  if(Object.hasOwn(ops,b.dataset.site))ops[b.dataset.site](Number(b.dataset.num))
 })

@@ -14,7 +14,9 @@ function mergeJournal(data){
  });
  films.splice(0,films.length,...list);
 }
+let milestones=[];
 function journalUI(data){
+ milestones=data?.notes||[];
  events.splice(0,events.length,...films.map(f=>[f.date,f.club]));
  const digits=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
  const last=films.at(-1).date.split('-').reverse().join('.');

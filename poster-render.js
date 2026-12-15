@@ -7,7 +7,7 @@ export function painter(canvas){
   if(!url)return Promise.resolve(null)
   if(!assets.has(url))assets.set(url,new Promise(resolve=>{
    const i=new Image();i.crossOrigin='anonymous'
-   i.onload=()=>resolve(i);i.onerror=()=>resolve(null);i.src=url
+   i.onload=()=>resolve(i);i.onerror=()=>resolve(null);/* tmdb CDN omits Vary: Origin, so a cached plain <img> response breaks later CORS loads; '?cors' gives a separate cache key */i.src=url.startsWith('https://image.tmdb.org/')?url+'?cors':url
   }))
   return assets.get(url)
  }

@@ -2,6 +2,7 @@
   "name": "kinoclub-etv-tmdb",
   "main": "search.mjs",
   "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },

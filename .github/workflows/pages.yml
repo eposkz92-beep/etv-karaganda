@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,6 +52,15 @@ jobs:
         run: |
           node --check public/release.js
           node publish.mjs
+      - name: Ключ Firebase
+        if: env.FIREBASE_SA != ''
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Выкладка в Firebase Hosting
+        if: env.FIREBASE_SA != ''
+        # only hosting: the Firebase project is shared with the quiz, rules and Auth stay manual
+        run: npx --yes firebase-tools@14 deploy --only hosting:kinoclub-etv --project cinema-awards-quiz --non-interactive
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-etv

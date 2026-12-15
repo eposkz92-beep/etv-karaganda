@@ -33,7 +33,7 @@ export function studio(box,api){
  '<div id="studioMsg" role="status"></div><div id="staffPage" hidden></div><div id="studioWork">'+
  '<div><div class="studioActions"><select id="saved" aria-label="Черновики"></select>'+button('load','Загрузить')+button('delete','Удалить')+button('new','Новая афиша')+'</div>'+
  '<div id="pieces" class="studioActions"></div><div class="studioActions">'+button('add','+ Встреча')+button('drop','Убрать')+button('earlier','← Раньше')+button('later','Позже →')+'</div>'+
- '<div id="eventForm"></div><details open id="tmPanel"><summary>Поиск в TMDB</summary><p>Введите название выше и выберите фильм из результатов. Для ТВ-клуба ищем сериалы.</p>'+button('search','Найти в TMDB')+'<div id="tmResults" aria-live="polite"></div></details>'+
+ '<div id="eventForm"></div>'+
  '<details open><summary>Оформление</summary><div id="styleForm"></div><p>Личные файлы остаются на компьютере и не сохраняются в общем черновике.</p></details>'+
  '<details><summary>Текст для Instagram и ВК</summary><textarea id="postCopy" rows="9" aria-label="Текст публикации"></textarea>'+button('refresh','Составить заново')+button('copy','Скопировать текст')+'</details>'+
  '<details open><summary>Публикация в Google Sheets</summary><p>Скопируйте строки и вставьте в столбец A листа «Афиша». Для изменения встречи замените исходную строку, сохранив её код. «Готово» публикует событие, «Отмена» убирает его. Черновики видят только администраторы.</p>'+
@@ -67,7 +67,7 @@ export function studio(box,api){
   const e=current()
   $s('staffPage').hidden=true;$s('studioWork').hidden=false
   $s('pieces').innerHTML=items.map((x,i)=>'<button data-pick="'+i+'" aria-pressed="'+(active===i)+'">'+(i+1)+' · '+esc(x.title.slice(0,22)||'Встреча')+'</button>').join('')
-  $s('eventForm').innerHTML='<label>Название фильма, книги или события<input data-field="title" list="workOptions" autocomplete="off" maxlength="200" value="'+esc(e.title)+'" placeholder="Начните вводить название"></label><datalist id="workOptions"></datalist>'+
+  $s('eventForm').innerHTML='<label>Название фильма, книги или события<input data-field="title" aria-controls="titleHints" autocomplete="off" maxlength="200" value="'+esc(e.title)+'" placeholder="Начните вводить название"></label><div id="titleHints" hidden><div id="tmResults" aria-live="polite"></div><div id="localResults"></div></div>'+
    '<div class="editPair">'+select('index','Направление',clubInfo.map(([n],i)=>[i,n]),e.index)+field('date','Дата','date')+field('time','Начало','time')+field('min','Встреча, мин','number',e.min,'min="1" max="1440"')+
    field('year','Год выпуска')+field('link','Ссылка на анонс','url')+field('kp','Кинопоиск')+field('imdb','IMDb')+'</div>'+
    '<label>Описание<textarea data-field="description" rows="3" maxlength="700">'+esc(e.description)+'</textarea></label>'+
@@ -82,7 +82,7 @@ export function studio(box,api){
   Object.assign(current(),{title:f.title,year:f.year||'',description:f.summary||'',poster:allowedPoster(f.poster),kp:f.kp||'',imdb:f.imdb||'',upload:''})
   edit()
  }
- let matches=[]
+ let matches=[],timer,controller
  box.addEventListener('input',e=>{
   const el=e.target,k=el.dataset.field
   if(el.id==='postCopy')customText=true
@@ -90,37 +90,25 @@ export function studio(box,api){
   const event=current(),style=!!el.closest('#styleForm')
   const data=style?config:event
   data[k]=['index','format','px','py','lift','scale'].includes(k)?+el.value:el.value
-  if(k==='index'||k==='title')invalidateSearch()
+  if(k==='index'||k==='title')suggest(e.isComposing)
   if(k==='index'){
    event.time=[1,7].includes(event.index)?'14:00':'16:00'
    box.querySelector('[data-field=time]').value=event.time
   }
   if(k==='title'){
-   const q=clean(el.value)
-   matches=q?films.filter(f=>clean(f.title).includes(q)).slice(-24):[]
-   $s('workOptions').innerHTML=matches.map(f=>'<option value="'+esc(f.title)+'">'+esc(f.year||f.dir)+'</option>').join('')
    $s('pieces').children[active].textContent=(active+1)+' · '+(el.value.slice(0,22)||'Встреча')
   }
   render()
  })
  box.addEventListener('change',e=>{
   const el=e.target,k=el.dataset.file
-  if(el.dataset.field==='title'){
-   const exact=matches.filter(f=>f.title===el.value)
-   if(exact.length===1&&!current().poster&&!current().description){
-    const f=exact[0]
-    Object.assign(current(),{year:f.year||'',description:f.summary||'',poster:allowedPoster(f.poster),kp:f.kp||'',imdb:f.imdb||''})
-    for(const name of ['year','description','poster','kp','imdb'])box.querySelector('[data-field='+name+']').value=current()[name]
-    render()
-   }
-  }
   if(!k||!el.files.length)return
   const file=el.files[0]
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12e6)return say('Нужен JPG, PNG или WebP до 12 МБ.')
   const src=URL.createObjectURL(file);uploads.push(src)
   ;(k==='upload'?current():config)[k]=src;render()
  })
- box.addEventListener('dispose',()=>{uploads.forEach(u=>URL.revokeObjectURL(u));serial++})
+ box.addEventListener('dispose',()=>{invalidateSearch();uploads.forEach(u=>URL.revokeObjectURL(u));serial++})
  async function roles(){
   const [candidates,admins]=await Promise.all([api.candidates(),api.admins()])
   const ids=new Set(admins.map(x=>x.uid))
@@ -131,17 +119,41 @@ export function studio(box,api){
  }
  let results=[],requestNo=0
  function invalidateSearch(){
-  requestNo++;results=[];$s('tmResults').replaceChildren()
+  requestNo++
+  clearTimeout(timer)
+  controller?.abort()
+  results=[];matches=[]
+  $s('titleHints').hidden=true
+  $s('tmResults').replaceChildren()
+  $s('localResults').replaceChildren()
  }
- async function tmdb(){
-  const q=current().title.trim()
-  if(!q){box.querySelector('[data-field=title]').focus();return say('Введите название для поиска.')}
+ function suggest(composing=false){
   invalidateSearch()
+  const {title,index}=current(),q=title.trim()
+  if(!q||composing)return
+  const book=index===1||index===7,needle=clean(q)
+  matches=needle?[...new Map(films.filter(f=>!!f.book===book&&clean(f.title).includes(needle)).map(f=>[f.key,f])).values()].slice(-8):[]
+  if(matches.length)$s('localResults').innerHTML='<small>Архив клуба</small>'+matches.map((f,i)=>'<button type="button" data-local="'+i+'">'+esc([f.title,f.year,f.dir].filter(Boolean).join(' · '))+'</button>').join('')
+  $s('titleHints').hidden=book&&!matches.length
+  if(book)return
+  const type=index===5?'tv':'movie'
   const ticket=requestNo
+  $s('tmResults').textContent=type==='tv'?'Сериалы TMDB…':'Фильмы TMDB…'
+  timer=setTimeout(()=>tmdb(q,type,ticket),400)
+ }
+ box.addEventListener('compositionend',e=>{if(e.target.dataset.field==='title')suggest()})
+ box.addEventListener('keydown',e=>{
+  if(e.target.dataset.field!=='title'||$s('titleHints').hidden||e.isComposing)return
+  if(e.key==='Escape'){e.preventDefault();invalidateSearch()}
+  if(e.key==='ArrowDown'){e.preventDefault();$s('titleHints').querySelector('button')?.focus()}
+ })
+ async function tmdb(q,type,ticket){
+  if(ticket!==requestNo||!box.isConnected)return
+  controller=new AbortController()
   const panel=$s('tmResults')
   panel.textContent='Ищем в TMDB…'
   try{
-   const res=await api.search(q,current().index===5?'tv':'movie')
+   const res=await api.search(q,type,controller.signal)
    if(ticket!==requestNo||!box.isConnected)return
    if(!res.ok){
     panel.textContent=({401:'Войдите в кабинет повторно.',403:'Поиск доступен только администраторам клуба.',429:'Слишком много запросов. Повторите через минуту.',400:'Проверьте название фильма.'})[res.status]||'Поиск временно недоступен. Попробуйте позже.'
@@ -150,7 +162,7 @@ export function studio(box,api){
    const data=await res.json()
    if(ticket!==requestNo||!box.isConnected)return
    results=data.results
-   panel.innerHTML=results.map((x,i)=>'<button type="button" data-movie="'+i+'">'+(allowedPoster(x.poster)?'<img loading="lazy" width="44" height="66" alt="" src="'+esc(x.poster)+'">':'')+'<span>'+esc(x.title)+(x.year?' · '+esc(x.year):'')+'</span></button>').join('')||'Совпадений нет. Попробуйте оригинальное название.'
+   panel.innerHTML=results.length?'<small>TMDB</small>'+results.map((x,i)=>'<button type="button" data-movie="'+i+'">'+(allowedPoster(x.poster)?'<img loading="lazy" width="44" height="66" alt="" src="'+esc(x.poster)+'">':'')+'<span>'+esc(x.title)+(x.year?' · '+esc(x.year):'')+'</span></button>').join(''):'В TMDB совпадений нет. Попробуйте оригинальное название.'
   }catch{
    if(ticket===requestNo)panel.textContent='Нет связи с поиском. Попробуйте ещё раз.'
   }
@@ -162,6 +174,7 @@ export function studio(box,api){
   const d=b.dataset,cmd=d.do
   say('')
   if('pick' in d){active=+d.pick;edit();return}
+  if('local' in d){applyFilm(matches[+d.local]);say('Данные из архива добавлены в афишу.');return}
   if('movie' in d){applyFilm(results[+d.movie]);say('Данные из TMDB добавлены в афишу.');return}
   if(d.grant){
    if(confirm(b.textContent+' для '+b.previousElementSibling.innerText+'?')){
@@ -178,6 +191,7 @@ export function studio(box,api){
   if(cmd==='close')return box.close()
   if(cmd==='editor')return edit()
   if(cmd==='plans'||cmd==='roles'){
+   invalidateSearch()
    $s('studioWork').hidden=true;$s('staffPage').hidden=false
    if(cmd==='roles')return roles()
    const events=clubAgenda.events()
@@ -206,7 +220,6 @@ export function studio(box,api){
    return say(cmd==='sheet'?'Скопировано. Вставьте строки в лист «Афиша» с колонки A.':'Текст скопирован.')
   }
   if(cmd==='reload'){await clubAgenda.refresh();return say(clubAgenda.connected()?'В программе встреч · '+clubAgenda.upcoming().length:'Лист «Афиша» недоступен. Проверьте подключение и права таблицы.')}
-  if(cmd==='search')return tmdb()
   if(cmd==='save'){
    valid()
    const value={config:{...config,logo:'',back:''},items:items.map(e=>({...e,upload:''})),copy:customText?$s('postCopy').value:''}

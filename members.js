@@ -249,14 +249,14 @@ async function openStudio(){
  box.onclose=()=>{if(box.isConnected)stopStudio()}
  box.showModal()
  studio(box,{owner,drafts,
-  async search(query,type){
+  async search(query,type,signal){
    if(!staff||seq!==epoch)throw Error('session')
    const token=await user.getIdToken()
    if(!staff||seq!==epoch)throw Error('session')
    return fetch('https://kinoclub-etv-tmdb.etv-github.workers.dev/search',{
     method:'POST',mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-    body:JSON.stringify({query,type}),signal:AbortSignal.timeout(19000)
+    body:JSON.stringify({query,type}),signal:AbortSignal.any([signal,AbortSignal.timeout(19000)])
    })
   },
   totals:()=>numbers,confirmed:()=>confirmed,

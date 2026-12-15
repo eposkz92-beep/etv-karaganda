@@ -4,7 +4,7 @@ header .logo{gap:10px;flex-shrink:0}header .logo img{width:45px;height:45px}head
 @media(max-width:1060px){header .music span{display:none}.contactBar{flex-wrap:wrap}.contactBar>div{width:100%}.era .albumGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:940px){header{height:78px;align-items:center;padding-top:0}header .logo img{width:40px;height:40px}header .logo b{font-size:27px}header .logo span{font-size:10px}#menuToggle{display:block;margin-left:auto;border:1px solid #ffffff48;padding:8px 15px;border-radius:26px;font-size:14px;background:#1119}#mainNav{display:none;position:absolute;top:70px;left:var(--pad);right:var(--pad);padding:10px 20px;border-radius:16px;background:#18191efc;box-shadow:0 16px 50px #000b;border:1px solid #fff2}#mainNav.expanded{display:flex;flex-direction:column;align-items:stretch;gap:0}#mainNav a,#mainNav button{text-align:left;padding:12px 0;font-size:16px}#mainNav .active:after{display:none}.albumControls{grid-template-columns:1fr 1fr}.albumGrid{gap:24px 16px}.page{padding-top:105px}.era{grid-template-columns:1fr}.era h2{position:static}}
 @media(max-width:650px){.contactBar,.preview{margin-top:44px}.preview .albumGrid,.era .albumGrid{grid-template-columns:1fr}.album time{margin-top:12px}.albumControls{gap:9px}.albumControls input{grid-column:1/-1}.albumControls button{grid-column:1/-1;padding:7px;font-size:14px}.albumControls select{font-size:13px;padding-left:10px}.preview .row{flex-wrap:wrap;gap:8px}.contactBar{align-items:flex-start;flex-direction:column;padding-block:32px;gap:24px}.contactBar a{font-size:18px}.contactBar svg{width:36px}.contactBar em{font-size:15px}#photoStage{padding:60px 0 0}#photoViewer button{width:42px;height:42px}#photoViewer .close{top:12px;right:12px}.turn{top:auto;bottom:22px;font-size:36px}#photoPrev{left:16px}#photoNext{right:16px}.caption{position:relative;width:90%;padding:18px 0 81px}.caption small{font-size:12px}#position{position:absolute;left:50%;bottom:32px;transform:translateX(-50%)}}
-@media(prefers-reduced-motion:reduce){.album,#photoStage img{animation:none}.frame img{transition:none}}
+@media(prefers-reduced-motion:reduce){.album,#photoStage img{animation:none}.frame img,.videoCard{transition:none}}
 
 #photoViewer .turn{z-index:3}
 @media(min-width:941px){.era .albumGrid:has(.album:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}.era .albumGrid:has(.album:nth-child(2):last-child) .frame{aspect-ratio:2/1}}
@@ -23,3 +23,22 @@ header .logo{gap:10px;flex-shrink:0}header .logo img{width:45px;height:45px}head
 @media(prefers-reduced-motion:no-preference){
  #photoStage .photoReveal{animation:softReveal .2s cubic-bezier(.22,1,.36,1) backwards}
 }
+
+.mediaTabs{display:flex;gap:10px;margin-top:26px}
+.mediaTabs button{border-radius:10px;border:1px solid var(--line);background:var(--surface);padding:11px 18px;font-size:14px}
+.mediaTabs [aria-pressed=true]{background:var(--gold);color:#111}
+.videoNote{margin-top:22px;color:#b8bac3}
+.videoGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px}
+.videoCard{display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:20px;background:#15171d;border-radius:12px;outline:2px solid transparent;transition:outline-color .2s}
+.videoCard:hover,.videoCard:has(.videoOpen:focus-visible){outline-color:var(--gold)}
+.videoOpen{display:grid;gap:10px;justify-items:start;text-align:left;overflow-wrap:anywhere}
+.videoOpen svg{color:var(--gold)}.videoOpen strong{font-size:18px;line-height:1.3}.videoOpen span{color:#b8bac3;font-size:14px}
+.videoOpen:focus-visible,.videoCard>a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.videoCard>a{color:var(--gold);font-size:14px;align-self:flex-end}
+#videoViewer{width:min(1100px,94vw);max-width:none}
+#videoStage{aspect-ratio:16/9;background:#000;margin:34px auto 0;width:min(100%,calc((90dvh - 190px)*16/9))}
+#videoStage iframe{width:100%;height:100%;border:0;display:block}
+#videoViewer h2{font-size:clamp(17px,2vw,26px)}
+#videoVk{font-size:14px}
+@media(max-width:1060px){.videoGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.videoGrid{grid-template-columns:1fr}#videoViewer{padding:14px}.videoCard{padding:16px}}

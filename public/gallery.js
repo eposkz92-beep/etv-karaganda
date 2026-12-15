@@ -1,6 +1,6 @@
 const yearsInArchive=[...new Set(photoAlbums.map(a=>a.date.slice(0,4)))];
 const viewer=$('photoViewer'),feedAlbums=$('albumFeed');
-let currentAlbum,frameNo=0;
+let currentAlbum,frameNo=0,mediaNow='albums';
 const monthWords='января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ');
 const monthNames='Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь'.split(' ');
 function albumDate(a){
@@ -19,7 +19,7 @@ function albumCard(a,wide=false){
  return '<article class="album"><span class="frame"><img loading="lazy" decoding="async" alt="" src="gallery/'+a.cover+'-cover.webp">'+(wide===true&&a.pics.length>=3?(a.id==='n1'?['n1-5','n1-6']:a.pics.filter(k=>k!==a.cover).slice(-2)).map(k=>'<img loading="lazy" decoding="async" alt="" src="gallery/'+k+'.webp">').join(''):'')+'<span class="qty">'+a.pics.length+' фото</span></span><time datetime="'+a.date+'">'+albumDate(a)+'</time><div class="albumFooter"><button class="albumOpen" data-album="'+a.id+'" aria-label="'+esc(a.title)+', '+albumDate(a)+'"><strong>'+esc(a.title)+'</strong></button><div class="albumLinks">'+links+'</div></div></article>';
 }
 function showArchive(changed=false){
- if(changed)saveView('photos',{year:$('timelineYear').value,query:$('albumSearch').value,order:$('order').value})
+ if(changed)saveView('photos',{year:$('timelineYear').value,query:$('albumSearch').value,order:$('order').value,media:mediaNow})
  const year=$('timelineYear').value,query=clean($('albumSearch').value);
  const list=photoAlbums.filter(a=>a.date.startsWith(year)&&clean(a.title+' '+albumDate(a)).includes(query));
  if($('order').value==='old')list.reverse();
@@ -41,12 +41,31 @@ function showArchive(changed=false){
  }
 }
 $('timelineYear').innerHTML='<option value="">Все годы</option>'+yearsInArchive.map(y=>'<option>'+y+'</option>').join('');
+function showMedia(m,save=false){
+ mediaNow=m
+ $('albumPane').hidden=m==='videos';$('videoPane').hidden=m!=='videos'
+ $('tabAlbums').setAttribute('aria-pressed',String(m!=='videos'));$('tabVideos').setAttribute('aria-pressed',String(m==='videos'))
+ if(save)showArchive(true)
+}
+$('tabAlbums').onclick=()=>showMedia('albums',true);$('tabVideos').onclick=()=>showMedia('videos',true)
+const vkOwner='-49739201',videoBox=$('videoViewer')
+$('videoGrid').innerHTML=clubVideos.map(([id,title,len])=>'<article class="videoCard"><button class="videoOpen" data-video="'+id+'"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l13-7.5z"/></svg><strong>'+esc(title)+'</strong>'+(len?'<span>'+len+'</span>':'')+'</button><a href="https://vkvideo.ru/video'+vkOwner+'_'+id+'" target="_blank" rel="noopener noreferrer" aria-label="ВК · '+esc(title)+'">ВК ↗</a></article>').join('')
+$('videoGrid').onclick=e=>{
+ const b=e.target.closest('[data-video]');if(!b)return
+ const v=clubVideos.find(x=>x[0]===b.dataset.video);if(!v)return
+ $('videoName').textContent=v[1];$('videoVk').href='https://vkvideo.ru/video'+vkOwner+'_'+v[0]
+ $('videoStage').innerHTML='<iframe title="'+esc(v[1])+'" src="https://vkvideo.ru/video_ext.php?oid='+vkOwner+'&id='+v[0]+'&hd=2&autoplay=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock" allowfullscreen></iframe>'
+ videoBox.classList.toggle('motionOpen',allowMotion());videoBox.showModal();document.body.style.overflow='hidden'
+}
+videoBox.querySelector('.close').onclick=()=>videoBox.close()
+videoBox.onclose=()=>{document.body.style.overflow='';$('videoStage').replaceChildren()}
 function restorePhotos(data){
  $('timelineYear').value='';$('order').value='new'
  restoreOption('timelineYear',data.year)
  restoreOption('order',data.order)
  $('albumSearch').value=typeof data.query==='string'?data.query:''
  showArchive()
+ showMedia(data.media==='videos'?'videos':'albums')
 }
 restorePhotos(readView('photos'))
 for(const id of ['timelineYear','albumSearch','order'])$(id).oninput=()=>showArchive(true);

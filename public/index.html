@@ -28,8 +28,10 @@
 <main id="stats" hidden class="wrap page"><small>Архив eTV · 09.02.2013 — 06.12.2026</small><div class="row"><h1>Инфографика</h1><select id="period" aria-label="Период"></select></div><div id="metrics"></div><div id="tabs" role="group" aria-label="Раздел инфографики"></div><div id="charts"></div><p class="note">Дни встреч считаем по уникальным датам всех девяти направлений. В кино входят шесть направлений без книг, философии и ТВ. Повторные показы учитываются отдельно. Для хронометража, жанров и стран использована исходная выборка из 769 показов. В разделе «Направления» представлены все девять клубов. У фильма может быть несколько жанров и стран. Первый и последний годы неполные.</p></main>
 <main id="photos" hidden class="wrap page">
 <small>Архив eTV · Караганда</small><h1>Фотохроника</h1>
-<div class="albumControls"><input id="albumSearch" type="search" aria-label="Поиск по альбомам" placeholder="Событие или дата"><select id="timelineYear" aria-label="Год события"></select><select id="order" aria-label="Порядок альбомов"><option value="new">Сначала новые</option><option value="old">Сначала ранние</option></select><button id="clearAlbums">Сбросить</button></div>
-<p id="albumCount" role="status"></p><div id="albumFeed"></div></main>
+<div class="mediaTabs"><button id="tabAlbums" aria-pressed="true">Альбомы</button><button id="tabVideos" aria-pressed="false">Видео</button></div>
+<div id="albumPane"><div class="albumControls"><input id="albumSearch" type="search" aria-label="Поиск по альбомам" placeholder="Событие или дата"><select id="timelineYear" aria-label="Год события"></select><select id="order" aria-label="Порядок альбомов"><option value="new">Сначала новые</option><option value="old">Сначала ранние</option></select><button id="clearAlbums">Сбросить</button></div>
+<p id="albumCount" role="status"></p><div id="albumFeed"></div></div>
+<div id="videoPane" hidden><p class="videoNote">Видео клуба во ВКонтакте. Плеер открывается по нажатию.</p><div class="videoGrid" id="videoGrid"></div></div></main>
 <section class="wrap contactBar" id="contacts" aria-labelledby="contactTitle"><div><small>Киноклуб eTV · Караганда</small><h2 id="contactTitle">Контакты</h2>
 <p class="meetDays">Встречаемся каждую субботу и воскресенье</p>
 <address>Караганда, ул. Ермекова, 28<br><span>Бывший колледж Кунаева. От входа — налево по коридору.</span></address>
@@ -43,6 +45,9 @@
 <button class="close" aria-label="Закрыть фото" data-site="close">×</button><div id="photoStage"></div>
 <button id="photoPrev" aria-label="Предыдущее фото" class="turn">‹</button><button id="photoNext" aria-label="Следующее фото" class="turn">›</button>
 <div class="caption"><div><small id="albumWhen"></small><h2 id="albumName"></h2></div><span aria-live="polite" id="position"></span></div></dialog>
+<dialog id="videoViewer" aria-labelledby="videoName">
+<button class="close" aria-label="Закрыть видео">×</button><div id="videoStage"></div>
+<h2 id="videoName"></h2><a id="videoVk" href="#" target="_blank" rel="noopener noreferrer">Открыть во ВКонтакте ↗</a></dialog>
 <footer class="wrap row"><span id="checked"></span><button id="refresh" hidden data-site="refresh">Обновить архив</button><button data-site="about">Источники и методика</button></footer>
 <dialog id="detail" aria-labelledby="detailTitle"></dialog><dialog id="player" aria-labelledby="playerTitle"><button class="close" aria-label="Закрыть" data-site="hideMusic">×</button><small>Музыка кино</small><h2 id="playerTitle">Саундтреки</h2><p>Оркестровые записи играют и во время презентации.</p><div id="tracks"></div><audio controls preload="none"></audio><h3>Слушать в Spotify</h3><p>Для полного воспроизведения может понадобиться вход в Spotify.</p><div id="spotify"></div></dialog><aside id="dock" hidden><button class="close" data-site="stopStream" aria-label="Закрыть Spotify">×</button><div id="embed"></div></aside>
 <div hidden id="theater"><button class="close" aria-label="Вернуться на сайт" data-site="closeShow">×</button></div>

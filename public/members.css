@@ -287,3 +287,5 @@ header #profileLink[aria-current]{box-shadow:0 0 0 3px var(--canvas),0 0 0 5px v
  .totalGrid button{align-items:center;font-size:clamp(11px,3vw,14px);padding:8px 0}
  .totalGrid button:nth-child(-n+3){border-bottom:1px solid #ffffff17;border-radius:8px 8px 0 0}
 }
+.shelfItem{position:relative}
+.shelfItem .starsText{position:absolute;left:8px;top:60px;margin:0;z-index:1;padding:4px 9px;border-radius:14px;background:#0b0c10e6;border:1px solid #ffca62b3;color:var(--gold);font:700 13px/1.2 Man,sans-serif;pointer-events:none;box-shadow:0 2px 8px #0006}

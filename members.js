@@ -348,10 +348,10 @@ function matchesList(x,field){
  return field==='books'?x.views&&x.f.book:field==='views'?x.views&&!x.f.book:field==='wish'?x.wish&&!x.f.book:field==='readLater'?x.wish&&x.f.book:field==='time'?x.views&&!x.f.book&&x.f.min:field==='seen'?x.views:x[field]
 }
 function personalMeta({score,views,f}){
- return (views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText">★ '+num(score/2)+' / 5</div>':'')
+ return (views>1?txt((f.book?'Прочтений':'Просмотров')+' · '+views):'')+(score?'<div class="starsText" title="Моя оценка '+num(score/2)+' из 5">★ '+num(score/2)+'</div>':'')
 }
-function grid(rows){
- return rows.length?'<div class="grid">'+rows.map((row,i)=>'<div>'+card(row.f,i,1,true,!person)+'<div class="personalMeta">'+personalMeta(row)+'</div></div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')
+function grid(rows,dated=false){
+ return rows.length?'<div class="grid">'+rows.map((row,i)=>'<div class="shelfItem">'+card(row.f,i,1,!dated,!person)+'<div class="personalMeta">'+personalMeta(row)+'</div></div>').join('')+'</div>':txt('Здесь пока нет записей. Выберите фильм или книгу в каталоге.')
 }
 function updateLibraryCard(k,cmd){
  if(current!=='library'||list==='visits')return false
@@ -439,10 +439,10 @@ function library(){
  const clubs=uniq(films.filter(f=>books?f.book:movies?!f.book:true).map(f=>f.club))
  if(!clubs.includes(filter))filter=''
  box.innerHTML='<div class="mcRow listChoices" role="group" aria-label="Коллекция">'+Object.entries(labels).filter(([k])=>k!=='time'||list==='time').map(([k,v])=>action('list',v,k,list===k?'on':'')).join('')+'<select aria-label="Направление" id="inClub"><option value="">Все клубы</option>'+optionsFor(Object.fromEntries(clubs.map(x=>[x,x])),filter)+'</select></div>'
- const data=list==='visits'?visitedEvents().map(f=>({f})):entries(profile,list,filter)
+ const data=list==='visits'?visitedEvents().map(f=>({...marks(f.idx),f})):entries(profile,list,filter)
  const rows=data.filter(x=>!filter||x.f.club===filter).sort((a,b)=>b.f.date.localeCompare(a.f.date))
  if(!rows.length)box.insertAdjacentHTML('beforeend','<div class="collectionEmpty">'+txt(filter?'В этом клубе пока нет подходящих записей.':({wish:'Сохраните фильм на потом кнопкой с закладкой.',readLater:'Выберите закладку на обложке книги, которую хотите прочитать.',favorite:'Нажмите на сердце, чтобы добавить любимый фильм или книгу.',score:'Оцените фильм или книгу в карточке.',visits:'Откройте карточку и отметьте дату встречи, на которой вы были.',views:'Отметьте просмотренный фильм галочкой на постере.',books:'Отметьте прочитанную книгу галочкой на обложке.'})[list])+'<a href="#films" class="btn">В каталог</a></div>')
- else pagedCollection(box,rows,part=>list==='visits'&&part.length?part.map(x=>action('work',esc(x.f.title)+' · '+dateText(x.f.date)+' · '+esc(x.f.club),x.f.idx,'visitItem')).join(''):grid(part),true)
+ else pagedCollection(box,rows,part=>grid(part,list==='visits'),true)
  $('inClub').onchange=e=>{filter=e.target.value;libraryPage=1;rememberLibrary();library();$('inClub').focus({preventScroll:true})}
 }
 
@@ -645,6 +645,7 @@ async function change(cmd,v,index=active,animate=false){
  if(cmd==='visit'){
   const e=eventKeys.get(+v),ref=D(profilePath()+'/visits/'+e)
   if(visits.has(e)){await deleteDoc(ref);if(seq===epoch)visits.delete(e)}else{await setDoc(ref,{when:serverTimestamp()});if(seq===epoch)visits.add(e)}
+  if(seq===epoch&&visits.has(e)&&!films[index].book&&!profile.shelf[k]?.views)await change('toggle','views',index)
  }else{
   const m={score:0,views:0,wish:false,favorite:false,...profile.shelf[k]}
   if(cmd==='rate')m.score=Number(v)

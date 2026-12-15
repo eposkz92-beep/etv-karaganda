@@ -112,7 +112,10 @@ async function movieDetails(body,key){
  const paths=[...new Set(posters.map(p=>p.file_path))]
  if(posterPath(data.poster_path)&&!paths.includes(data.poster_path))paths.unshift(data.poster_path)
  const runtime=body.type==='tv'?data.episode_run_time?.[0]||data.last_episode_to_air?.runtime:data.runtime
- return reply(200,{runtime:Number.isInteger(runtime)&&runtime>0?runtime:null,posters:paths.slice(0,100),...await ratings(ids,body.type)})
+ const stills=(data.images?.backdrops||[]).filter(x=>x.iso_639_1==null&&posterPath(x.file_path)).slice(0,24).map(x=>x.file_path)
+ const countries=(data.production_countries||[]).map(v=>v.iso_3166_1).filter(x=>/^[A-Z]{2}$/.test(x)).slice(0,6)
+ const genre=data.genres?.[0]?.id||null
+ return reply(200,{stills,countries,genre,runtime:Number.isInteger(runtime)&&runtime>0?runtime:null,posters:paths.slice(0,100),...await ratings(ids,body.type)})
 }
 export default {
  async fetch(request,env){

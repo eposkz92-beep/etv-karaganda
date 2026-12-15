@@ -46,3 +46,10 @@ body:has(#studio[open]){overflow:hidden}
 #studio .coverOptions button:is(:hover,[aria-pressed=true]){border-color:var(--gold)}
 #studio .coverOptions button[aria-pressed=true]::after{content:'✓';position:absolute;right:7px;top:7px;border-radius:50%;width:24px;line-height:24px;background:var(--gold);color:#121212}
 #studio .coverOptions button:focus-visible{outline:2px solid white}
+
+@font-face{font-family:ETVExo;src:url('club-exo.ttf') format('truetype');font-weight:100 900;font-display:swap}
+#studio #templatePick select{font-weight:700;color:var(--gold)}
+#studio #igSettings{padding:14px;margin-top:12px;border:1px solid var(--line);border-radius:14px;background:#171922}
+#studio #igSettings p{margin:0 0 8px}
+#studio .stills img{aspect-ratio:16/9}
+#studio .stills{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}

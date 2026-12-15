@@ -85,9 +85,9 @@ test('Lookup by TMDB ID returns runtime, distinct posters and both external rati
   if(u.hostname==='api.themoviedb.org'){
    assert.equal(u.pathname,'/3/movie/286217')
    assert.equal(u.searchParams.get('append_to_response'),'external_ids,images')
-   return Response.json({id:286217,runtime:141,vote_average:5.2,
+   return Response.json({id:286217,genres:[{id:18}],production_countries:[{iso_3166_1:'US'}],runtime:141,vote_average:5.2,
     external_ids:{wikidata_id:'Q18547944',imdb_id:'tt3659388'},
-    images:{posters:[{file_path:'/en.jpg',iso_639_1:'en'},{file_path:'/ru.jpg',iso_639_1:'ru'},{file_path:'https://example.org/bad.jpg'},{file_path:'/en.jpg'}]}})
+    images:{backdrops:[{file_path:"/test.jpg",iso_639_1:null},{file_path:"/skip.jpg",iso_639_1:"en"}],posters:[{file_path:'/en.jpg',iso_639_1:'en'},{file_path:'/ru.jpg',iso_639_1:'ru'},{file_path:'https://example.org/bad.jpg'},{file_path:'/en.jpg'}]}})
   }
   assert.equal(u.searchParams.has('api_key'),false)
   if(u.hostname==='www.wikidata.org'){
@@ -103,7 +103,7 @@ test('Lookup by TMDB ID returns runtime, distinct posters and both external rati
  assert.equal(fetch.mock.callCount(),0)
  const result=await run({body:{tmdbId:286217,type:'movie'}})
  assert.equal(result.status,200)
- assert.deepEqual(await result.json(),{runtime:141,posters:['/ru.jpg','/en.jpg'],kp:7.8,imdb:8,imdbId:'tt3659388'})
+ assert.deepEqual(await result.json(),{stills:["/test.jpg"],countries:["US"],genre:18,runtime:141,posters:['/ru.jpg','/en.jpg'],kp:7.8,imdb:8,imdbId:'tt3659388'})
 })
 test('Missing ratings stay empty, and provider failures do not hide posters or episode length',async t=>{
  t.mock.method(globalThis,'fetch',async url=>{
@@ -114,5 +114,5 @@ test('Missing ratings stay empty, and provider failures do not hide posters or e
   return Response.json({id:9,external_ids:{imdb_id:'tt0000001'},episode_run_time:[55],poster_path:'/tv.jpg',vote_average:7.3})
  })
  const r=await run({body:{tmdbId:9,type:'tv'}})
- assert.deepEqual(await r.json(),{runtime:55,posters:['/tv.jpg'],kp:null,imdb:null,imdbId:'tt0000001'})
+ assert.deepEqual(await r.json(),{stills:[],countries:[],genre:null,runtime:55,posters:['/tv.jpg'],kp:null,imdb:null,imdbId:'tt0000001'})
 })

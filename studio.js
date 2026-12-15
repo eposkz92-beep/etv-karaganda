@@ -1,3 +1,7 @@
+import {isInstagram,defaultAddress} from './instagram-render.js'
+const categoriesRu={28:'боевик',12:'приключения',16:'мультфильм',35:'комедия',80:'криминал',99:'документальный',18:'драма',10751:'семейный',14:'фэнтези',36:'история',27:'ужасы',10402:'музыка',9648:'детектив',10749:'мелодрама',878:'фантастика',10770:'телефильм',53:'триллер',10752:'военный',37:'вестерн',10759:'приключения',10765:'фантастика'}
+const regions=new Intl.DisplayNames(['ru'],{type:'region'})
+const templates=[['cinema','Киноплакат'],['igSingle','Instagram · Одиночная'],['igPair','Instagram · Два фильма'],['classic','Классический'],['month','Программа месяца']]
 import {painter,download,raster,pdf,video} from './poster-render.js'
 const escapeHtml=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const button=(key,text)=>'<button type="button" data-do="'+key+'">'+text+'</button>'
@@ -7,7 +11,7 @@ function blank(){
  return {id:'e'+crypto.randomUUID(),date:now.toISOString().slice(0,10),time:'16:00',index:0,title:'',year:'',min:'',runtime:'',poster:'',description:'',link:'',kp:'',imdb:'',lift:0,px:50,py:50}
 }
 function fromEvent(e){
- return {...blank(),...e,poster:allowedPoster(e.poster)}
+ return {...blank(),...e,poster:allowedPoster(e.poster),badge:'',still:'',upload:''}
 }
 function allowedPoster(src){
  return /^(?:(?:posters|gallery)\/[\w.-]+\.webp|https:\/\/image\.tmdb\.org\/t\/p\/[\w./-]+)$/.test(src)?src:''
@@ -32,7 +36,7 @@ export function studio(box,api){
  '<div class="studioActions">'+button('editor','Афиша и публикация')+button('plans','Статистика и программа')+(api.owner?button('roles','Администраторы'):'')+'</div>'+
  '<div id="studioMsg" role="status"></div><div id="staffPage" hidden></div><div id="studioWork">'+
  '<div><div class="studioActions"><select id="saved" aria-label="Черновики"></select>'+button('load','Загрузить')+button('delete','Удалить')+button('new','Новая афиша')+'</div>'+
- '<div id="pieces" class="studioActions"></div><div class="studioActions">'+button('add','+ Встреча')+button('drop','Убрать')+button('earlier','← Раньше')+button('later','Позже →')+'</div>'+
+ '<div id="templatePick"></div><div id="pieces" class="studioActions"></div><div class="studioActions">'+button('add','+ Встреча')+button('drop','Убрать')+button('earlier','← Раньше')+button('later','Позже →')+'</div>'+
  '<div id="eventForm"></div>'+
  '<details open><summary>Оформление</summary><div id="styleForm"></div><p>Личные файлы остаются на компьютере и не сохраняются в общем черновике.</p></details>'+
  '<details><summary>Текст для Instagram и ВК</summary><textarea id="postCopy" rows="9" aria-label="Текст публикации"></textarea>'+button('refresh','Составить заново')+button('copy','Скопировать текст')+'</details>'+
@@ -50,12 +54,17 @@ export function studio(box,api){
  const render=async()=>{
   const ticket=++serial
   const rows=ready()
+  const display=config.style==='igSingle'?[rows[active]]:rows
+  if(config.style==='igSingle'&&!display[0].igImage&&!display[0].usePoster&&!display[0].upload){
+   const path=backdrops.get(current())?.[0]
+   if(path)display[0].igImage='https://image.tmdb.org/t/p/w1280'+path
+  }
   if(!customText)$s('postCopy').value=post(rows)
   await document.fonts.ready
-  const draw=await art.prepare({...config},rows)
+  const draw=await art.prepare({...config},display)
   if(ticket!==serial||!box.isConnected)return
   draw()
-  $s('printSize').textContent=canvas.width+' × '+canvas.height+' · '+(items.length>3?'Программа месяца':'Предпросмотр')+' · видео без звука'
+  $s('printSize').textContent=canvas.width+' × '+canvas.height+' · '+(config.style==='igSingle'?'Одиночная · '+(active+1):config.style==='igPair'?'Пара · первые две встречи':items.length>3?'Программа месяца':'Предпросмотр')+' · видео без звука'
   return draw
  }
  const options=()=>{
@@ -63,19 +72,54 @@ export function studio(box,api){
    try{return '<option value="'+esc(k)+'">'+esc(JSON.parse(v).items[0].title||'Без названия')+'</option>'}catch{return ''}
   }).join('')||'<option value="">Нет черновиков</option>'
  }
+ const backdrops=new WeakMap()
+ function layoutFields(){
+  const e=current(),one=config.style==='igSingle',pair=config.style==='igPair'
+  const ratio=select('format','Размер',[[0,'Публикация 4:5'],[1,'Stories / Reels 9:16'],[2,'Проектор 16:9']],config.format)
+  const size=field('scale','Размер названия','range',config.scale,'min="50" max="125"')
+  const custom=one||pair
+  $s('styleForm').innerHTML=custom?'<div class="editPair">'+size+
+   (one?field('igSingleAddress','Подпись внизу','text',config.igSingleAddress||defaultAddress):field('igAddress','Адрес на полосе','text',config.igAddress||'АДРЕС: ЕРМЕКОВА, 28 (КОЛЛЕДЖ ИМ.КУНАЕВА)')+file('back','Фон для пары'))+
+   '</div>'+button('resetArt','Сбросить личные изображения'):
+   '<div class="editPair">'+ratio+field('heading','Заголовок','text',config.heading)+field('footer','Подпись','text',config.footer)+field('color','Акцент','color',config.color)+size+file('logo','Логотип')+file('back','Фон')+'</div>'+button('resetArt','Вернуть фон и эмблему')
+  const opts=$s('igSettings')
+  opts.hidden=!custom
+  if(!custom){opts.replaceChildren();return}
+  const choose=(key,label,options)=>select(key,label,options,e[key]||'')
+  opts.innerHTML='<p>'+(one?'В кадре выбранная встреча. Для другого фильма переключите вкладку выше.':'Слева первая встреча, справа вторая. Порядок меняется стрелками.')+'</p>'+field('igDisplayTitle','Название на афише (если отличается)')+'<div class="editPair">'+(pair?
+   field('country','Страны')+field('genre','Жанр')+
+   choose('igRating','Оценки',[['','Автоматически'],['scores','Кинопоиск и IMDb'],['rt','Rotten Tomatoes']])+
+   field('rt','Rotten Tomatoes, %','number',e.rt,'min="0" max="100"')+
+   choose('igInk','Цвет оценок',[['','Автоматически'],['#a3e0ff','Голубой'],['#f6b1ce','Розовый']])+field('igClub','Название клуба · / для переноса'):
+   choose('igPosition','Эмблема и дата',[['','По клубу'],['beside','Дата рядом'],['below','Слева сверху'],['right','Справа сверху']])+
+   choose('igTone','Цвет даты',[['','По клубу'],['white','Белый'],['black','Чёрный']])+
+   choose('igStrip','Полоса с адресом',[['','По клубу'],['yes','Показывать'],['no','Скрыть']])+
+   choose('igTitle','Название',[['','Показывать'],['hide','Уже на обложке']])+
+   field('igAuthor','Дополнительная строка')+choose('igAward','Знак фестиваля',[['','Без знака'],['palm','Пальмовая ветвь']])+
+   file('still','Свой кадр'))+file('badge','Своя эмблема клуба')+'</div><div id="frameChoices"></div>'
+  frameChoices()
+ }
+ function frameChoices(){
+  const box=$s('frameChoices')
+  if(!box||config.style!=='igSingle')return
+  const e=current(),pics=backdrops.get(e)||[]
+  const auto=!e.igImage&&!e.usePoster&&!e.upload&&pics.length>0
+  box.innerHTML=(pics.length?'<details><summary>Выбрать кадр из TMDB · '+pics.length+'</summary><div class="coverOptions stills">'+pics.map((path,i)=>'<button type="button" aria-label="Кадр '+(i+1)+'" data-frame="'+i+'" aria-pressed="'+(!e.still&&(auto&&i===0||e.igImage?.endsWith(path))?'true':'false')+'"><img alt="" loading="lazy" src="https://image.tmdb.org/t/p/w300'+path+'"></button>').join('')+'</div></details>':'')+
+   (e.still||e.igImage||auto?button('usePoster','Вернуть постер'):'')
+ }
  function edit(){
   const e=current()
+  $s('templatePick').innerHTML=select('style','Шаблон',templates,config.style)
   $s('staffPage').hidden=true;$s('studioWork').hidden=false
   $s('pieces').innerHTML=items.map((x,i)=>'<button data-pick="'+i+'" aria-pressed="'+(active===i)+'">'+(i+1)+' · '+esc(x.title.slice(0,22)||'Встреча')+'</button>').join('')
   $s('eventForm').innerHTML='<label>Название фильма, книги или события<input data-field="title" aria-controls="titleHints" autocomplete="off" maxlength="200" value="'+esc(e.title)+'" placeholder="Начните вводить название"></label><div id="titleHints" hidden><div id="tmResults" aria-live="polite"></div><div id="localResults"></div></div>'+
    '<div class="editPair">'+select('index','Направление',clubInfo.map(([n],i)=>[i,n]),e.index)+field('date','Дата','date')+field('time','Начало','time')+field('min','Встреча с обсуждением, мин','number',e.min,'min="1" max="1440" placeholder="'+meetingHint(e)+'"')+
    field('runtime',e.mediaType==='tv'?'Эпизод, мин':'Хронометраж, мин','number',e.runtime,'min="1" max="1440"')+
    field('year','Год выпуска')+field('kp','Кинопоиск')+field('imdb','IMDb')+'</div><div id="metaState" role="status"></div><div id="posterChoices"></div>'+
-   '<label>Описание<textarea data-field="description" rows="3" maxlength="700">'+esc(e.description)+'</textarea></label>'+
+   '<div id="igSettings" hidden></div><label>Описание<textarea data-field="description" rows="3" maxlength="700">'+esc(e.description)+'</textarea></label>'+
    field('link','Ссылка на анонс','url')+field('poster','Постер из архива или URL image.tmdb.org')+file('upload','Свой постер')+
    '<div class="editPair">'+field('px','Кадр по горизонтали','range')+field('py','По вертикали','range')+field('lift','Поднять заголовок','range',e.lift,'max="30"')+button('clear','Убрать свой постер')+'</div>'
-  $s('styleForm').innerHTML='<div class="editPair">'+select('style','Шаблон',[['cinema','Киноплакат'],['classic','Классический'],['month','Программа месяца']],config.style)+
-  select('format','Размер',[[0,'Публикация 4:5'],[1,'Stories / Reels 9:16'],[2,'Проектор 16:9']],config.format)+field('heading','Заголовок','text',config.heading)+field('footer','Подпись','text',config.footer)+field('color','Акцент','color',config.color)+field('scale','Размер названия','range',config.scale,'min="50" max="125"')+file('logo','Логотип')+file('back','Фон')+'</div>'+button('resetArt','Вернуть фон и эмблему')
+  layoutFields()
   invalidateSearch()
   showMetadata();options();render()
  }
@@ -106,6 +150,7 @@ export function studio(box,api){
   if(!path)return
   e.poster='https://image.tmdb.org/t/p/w500'+path
   e.upload='';e.px=e.py=50
+  if(config.style==='igSingle'){e.usePoster=true;e.still=e.igImage='';frameChoices()}
   for(const key of ['poster','px','py'])box.querySelector('[data-field='+key+']').value=e[key]
   box.querySelector('[data-file=upload]').value=''
   for(const option of box.querySelectorAll('[data-cover]'))option.setAttribute('aria-pressed',String(+option.dataset.cover===i))
@@ -122,7 +167,23 @@ export function studio(box,api){
    const info=await res.json()
    if(lookups.get(e)!==controller||!box.isConnected)return
    artwork.set(e,info.posters.filter(path=>/^\/[\w-]+\.jpg$/.test(path)))
+   backdrops.set(e,(info.stills||[]).filter(path=>/^\/[\w-]+\.jpg$/.test(path)))
+   if(config.style==='igSingle'&&!e.usePoster&&!e.igImage&&!e.upload&&backdrops.get(e).length)e.igImage='https://image.tmdb.org/t/p/w1280'+backdrops.get(e)[0]
+   if(!e.country)e.country=(info.countries||[]).map(code=>code==='US'?'США':regions.of(code)).join(', ')
+   if(!e.genre)e.genre=categoriesRu[info.genre]||''
+   if(current()===e){
+    for(const key of ['country','genre']){
+     const el=box.querySelector('[data-field='+key+']')
+     if(el)el.value=e[key]
+    }
+    frameChoices()
+   }
    const known=info.imdbId&&films.find(f=>f.imdbId===info.imdbId)
+   if(e.rt==null||e.rt===''){
+    e.rt=known?.rt??''
+    const field=current()===e&&box.querySelector('[data-field=rt]')
+    if(field)field.value=e.rt
+   }
    for(const key of ['runtime','kp','imdb']){
     const value=info[key]||known?.[key==='runtime'?'min':key]
     if(!value||before[key]!==e[key]||(!refreshRatings&&e[key]))continue
@@ -147,7 +208,8 @@ export function studio(box,api){
   const mediaType=f.type==='tv'||f.tv||f.club==='ТВ-клуб'?'tv':'movie'
   const local=tmdbId&&films.find(x=>x.tm===tmdbId&&(x.tv||x.club==='ТВ-клуб'?'tv':'movie')===mediaType)
   lookups.get(e)?.abort();lookups.delete(e);artwork.delete(e);missing.delete(e)
-  Object.assign(e,{tmdbId,mediaType,title:f.title,year:f.year||'',description:f.summary||'',poster:allowedPoster(f.poster),runtime:f.min||local?.min||'',kp:f.kp||local?.kp||'',imdb:f.imdb||local?.imdb||'',upload:'',px:50,py:50})
+  backdrops.delete(e)
+  Object.assign(e,{igDisplayTitle:'',usePoster:false,country:(f.countries||local?.countries||[]).join(', '),genre:(f.genres||local?.genres||[])[0]||'',rt:f.rt??local?.rt??'',still:'',igImage:'',tmdbId,mediaType,title:f.title,year:f.year||'',description:f.summary||'',poster:allowedPoster(f.poster),runtime:f.min||local?.min||'',kp:f.kp||local?.kp||'',imdb:f.imdb||local?.imdb||'',upload:'',px:50,py:50})
   edit()
   if(tmdbId&&!f.book)fetchMetadata(e,true)
  }
@@ -156,14 +218,15 @@ export function studio(box,api){
   const el=e.target,k=el.dataset.field
   if(el.id==='postCopy')customText=true
   if(!k)return
-  const event=current(),style=!!el.closest('#styleForm')
+  const event=current(),style=!!el.closest('#styleForm,#templatePick')
   const data=style?config:event
   data[k]=['index','format','px','py','lift','scale'].includes(k)?+el.value:el.value
+  if(k==='style'||k==='index')layoutFields()
   if(k==='poster')showMetadata()
   if(k==='runtime')box.querySelector('[data-field=min]').placeholder=meetingHint(event)
   if(k==='title'&&event.tmdbId){
    lookups.get(event)?.abort();lookups.delete(event);artwork.delete(event);missing.delete(event)
-   event.tmdbId=null;showMetadata()
+   event.tmdbId=null;backdrops.delete(event);frameChoices();showMetadata()
   }
   if(k==='index'||k==='title')suggest(e.isComposing)
   if(k==='index'){
@@ -181,7 +244,12 @@ export function studio(box,api){
   const file=el.files[0]
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12e6)return say('Нужен JPG, PNG или WebP до 12 МБ.')
   const src=URL.createObjectURL(file);uploads.push(src)
-  ;(k==='upload'?current():config)[k]=src;if(k==='upload')showMetadata();render()
+  ;(['upload','badge','still'].includes(k)?current():config)[k]=src
+  if(k==='upload'){
+   if(config.style==='igSingle'){current().still=current().igImage='';current().usePoster=true}
+   showMetadata()
+  }
+  frameChoices();render()
  })
  box.addEventListener('dispose',()=>{invalidateSearch();for(const c of lookups.values())c.abort();lookups.clear();uploads.forEach(u=>URL.revokeObjectURL(u));serial++})
  async function roles(){
@@ -250,6 +318,13 @@ export function studio(box,api){
   const d=b.dataset,cmd=d.do
   say('')
   if('pick' in d){active=+d.pick;edit();return}
+  if('frame' in d){
+   const e=current(),path=backdrops.get(e)?.[+d.frame]
+   if(!path)return
+   e.igImage='https://image.tmdb.org/t/p/w1280'+path;e.still='';e.usePoster=false
+   frameChoices();render();return
+  }
+  if(cmd==='usePoster'){current().usePoster=true;current().igImage=current().still='';layoutFields();render();return}
   if('cover' in d)return pickPoster(+d.cover)
   if(cmd==='artwork')return fetchMetadata(current(),false)
   if('local' in d){applyFilm(matches[+d.local]);say('Данные из архива добавлены в афишу.');return}
@@ -291,7 +366,7 @@ export function studio(box,api){
   }
   if(cmd==='new'){items=[blank()];active=0;customText=false}
   if(cmd==='clear')current().upload=''
-  if(cmd==='resetArt'){config.logo='';config.back=''}
+  if(cmd==='resetArt'){config.logo='';config.back='';current().usePoster=false;current().badge=current().still=current().igImage=''}
   if(cmd==='refresh'){customText=false;return render()}
   if(cmd==='copy'||cmd==='sheet'){
    valid()
@@ -301,7 +376,10 @@ export function studio(box,api){
   if(cmd==='reload'){await clubAgenda.refresh();return say(clubAgenda.connected()?'В программе встреч · '+clubAgenda.upcoming().length:'Лист «Афиша» недоступен. Проверьте подключение и права таблицы.')}
   if(cmd==='save'){
    valid()
-   const value={config:{...config,logo:'',back:''},items:items.map(e=>({...e,upload:''})),copy:customText?$s('postCopy').value:''}
+   const value={config:{...config,logo:'',back:''},items:items.map(e=>{
+    const frame=config.style==='igSingle'&&!e.usePoster&&!e.upload&&backdrops.get(e)?.[0]
+    return {...e,igImage:e.igImage||(frame?'https://image.tmdb.org/t/p/w1280'+frame:''),upload:'',still:'',badge:''}
+   }),copy:customText?$s('postCopy').value:''}
    await api.save(id(),value)
    drafts.set(id(),JSON.stringify(value));options();$s('saved').value=id()
    return say('Черновик сохранён. Для публикации перенесите строки в таблицу.')
@@ -318,7 +396,11 @@ export function studio(box,api){
    config={...v.config,logo:'',back:''};items=v.items.map(fromEvent);active=0;customText=!!v.copy;$s('postCopy').value=v.copy
   }
   if(cmd.startsWith('out')){
-   valid()
+   if(config.style==='igPair'&&items.length<2)return say('Добавьте вторую встречу для парной афиши.')
+   if(isInstagram(config.style)){
+    const output=config.style==='igPair'?items.slice(0,2):[current()]
+    if(output.some(e=>!e.title.trim()||!e.date||!e.time))return say('Проверьте название, дату и время.')
+   }else valid()
    const draw=await render()
    if(!draw)return
    const n=+cmd.slice(3)
@@ -327,7 +409,7 @@ export function studio(box,api){
    try{
     const blob=n===3?await video(canvas,draw):n===2?await pdf(canvas):await raster(canvas,n?'image/jpeg':'image/png')
     const ext=blob.type.split('/')[1].split(';')[0].replace('jpeg','jpg')
-    download(blob,'eTV-'+items[0].date+'.'+ext);say('Файл подготовлен · '+ext.toUpperCase())
+    download(blob,'eTV-'+(config.style==='igSingle'?current():items[0]).date+'.'+ext);say('Файл подготовлен · '+ext.toUpperCase())
    }finally{$s('studioWork').inert=false}
    return
   }

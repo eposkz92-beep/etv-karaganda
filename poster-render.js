@@ -1,3 +1,4 @@
+import {instagram,isInstagram} from './instagram-render.js'
 // Render at export resolution. All text, files and images stay in the browser.
 export const formats=[[1080,1350],[1080,1920],[1920,1080]]
 export function painter(canvas){
@@ -30,6 +31,7 @@ export function painter(canvas){
   }else text(title,x,y,w,size,'white','Os')
  }
  async function prepare(config,items){
+  if(isInstagram(config.style))return instagram(canvas,config,items,image,cover)
   const [W,H]=formats[config.format]
   const [pics,logo,bg]=await Promise.all([
    Promise.all(items.map(e=>image(e.upload||e.poster))),image(config.logo||'mark.svg'),image(config.back)

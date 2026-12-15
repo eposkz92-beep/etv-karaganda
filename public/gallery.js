@@ -51,7 +51,7 @@ function restorePhotos(data){
 restorePhotos(readView('photos'))
 for(const id of ['timelineYear','albumSearch','order'])$(id).oninput=()=>showArchive(true);
 $('clearAlbums').onclick=()=>{$('timelineYear').value='';$('albumSearch').value='';$('order').value='new';showArchive(true)};
-$('previewAlbums').innerHTML=['n2','n9','v22'].map(id=>albumCard(photoAlbums.find(a=>a.id===id))).join('');
+$('previewAlbums').innerHTML=photoAlbums.slice(0,12).map(albumCard).join('');rail($('previewAlbums'));
 $('previewCount').textContent=summary(photoAlbums);
 function picture(index,animate=allowMotion()){
  const a=currentAlbum,n=a.pics.length;

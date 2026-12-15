@@ -130,7 +130,13 @@ function attendance(f,count,home){
   (multiple?'<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>':'')+'</span></button></div>'
 }
 function card(f,i,count=1,home=false,tools=true){return '<article class="film"><button type="button" class="filmOpen" data-site="details" data-num="'+f.idx+'">'+art(f)+rating(f)+'<b>'+esc(f.title)+'</b><em>'+[f.year,home?f.genres[0]:f.dir].filter(Boolean).map(esc).join(' · ')+'</em>'+(home?'':'<em>'+(count>1?'Показов в выборке: '+count:dateText(f.date))+'</em>')+'</button>'+(tools&&f.idx>=0?posterTools(f)+attendance(f,count,home):'')+'</article>'}
-feature(0);$('featured').innerHTML=[391,5492,2656,466,409,9617].map((id,i)=>card(byId(id),i,1,true)).join('');
+feature(0);{const seen=new Set,top=[];for(let i=films.length-1;i>=0&&top.length<16;i--){const f=films[i],k=f.id??f.title+'|'+f.year;if(f.book||!f.poster||seen.has(k))continue;seen.add(k);top.push(f)}$('featured').innerHTML=top.map((f,i)=>card(f,i,1,true)).join('');rail($('featured'))}
+function rail(list){
+ const row=list.previousElementSibling,name=row.querySelector('h2').textContent,nav=document.createElement('div'),b=[-1,1].map(d=>{const x=document.createElement('button');x.type='button';x.textContent=d<0?'‹':'›';x.setAttribute('aria-label',name+(d<0?': назад':': вперёд'));x.onclick=()=>{if(x.getAttribute('aria-disabled')==='true')return;const step=list.children[1]?.offsetLeft-list.firstElementChild.offsetLeft;if(!step)return;const size=Math.max(1,Math.floor(list.clientWidth/step)-1);list.scrollTo({left:(Math.round(list.scrollLeft/step)+d*size)*step,behavior:allowMotion()?'smooth':'instant'})};return x})
+ nav.className='railNav';nav.append(...b);row.append(nav)
+ const update=()=>{const max=list.scrollWidth-list.clientWidth;nav.hidden=max<=1;b[0].setAttribute('aria-disabled',String(list.scrollLeft<=1));b[1].setAttribute('aria-disabled',String(list.scrollLeft>=max-1))}
+ list.onscroll=update;new ResizeObserver(update).observe(list);update()
+}
 function dialog(body){
  const box=$('detail'),opener=document.activeElement
  const index=opener?.dataset.num||opener?.dataset.v

@@ -43,6 +43,15 @@
 #contacts address{font-style:normal;font-weight:700;line-height:1.55;max-width:420px}
 #contacts address span{font-weight:400;color:#e7e5df}
 @media(max-width:1120px){#contacts{flex-wrap:wrap}#contacts>div{width:100%}}
+#contacts .directions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin-top:22px}
+#contacts .directions a{font-size:15px;font-weight:700;min-height:44px;gap:9px}
+#contacts .directions a:not(.btn){color:var(--gold)}
+#contacts .directions a:not(.btn):hover{text-decoration:underline}
+#contacts .directions svg{width:20px;color:inherit}
+@media(max-width:520px){
+ #contacts .directions{flex-direction:column;align-items:stretch}
+ #contacts .directions a{justify-content:center;width:100%}
+}
 #contacts a em{color:#e7e5df}
 @keyframes sceneArrival{from{opacity:0}to{opacity:1}}
 @media(max-width:940px){

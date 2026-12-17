@@ -96,7 +96,7 @@ function selectButton(group,index){
   button.setAttribute('aria-pressed',String(index===j))
  })
 }
-function art(f){if(f.book)return '<span class="art coverbook"><small>'+esc(f.club)+'</small><strong>'+esc(f.title.slice(0,65))+'</strong><em>'+esc(f.dir)+'</em></span>';return '<span class="art">'+(f.poster?'<img loading="lazy" width="300" height="450" alt="" src="'+f.poster+'">':'<span class="fallback">'+esc(f.title)+'</span>')+'</span>'}
+function art(f,size){if(f.book){const cover=typeof bookCover==='function'&&bookCover(f,size);return '<span class="art coverbook"><small>'+esc(f.club)+'</small><strong>'+esc(f.title.slice(0,65))+'</strong><em>'+esc(f.dir)+'</em>'+(cover?'<img class="bookcover" loading="lazy" width="300" height="450" alt="" src="'+cover+'">':'')+'</span>'}return '<span class="art">'+(f.poster?'<img loading="lazy" width="300" height="450" alt="" src="'+f.poster+'">':'<span class="fallback">'+esc(f.title)+'</span>')+'</span>'}
 function kpurl(f){return f.id?'https://www.kinopoisk.ru/'+(f.tv?'series':'film')+'/'+f.id+'/':'https://www.kinopoisk.ru/index.php?kp_query='+encodeURIComponent(f.title+' '+(f.year||''))}
 function rating(f,full=false){
  if(f.book)return '';
@@ -175,7 +175,7 @@ function closeDialog(box){
 function details(i){
  const f=i<0?archive[-i-1]:films[i],url=kpurl(f);
  const awards=f.oscars?'<h3>Премия «Оскар»</h3><p>Номинаций: '+f.oscars[0]+' · Побед: '+f.oscars[1].length+(f.oscars[1].length?'<br>'+f.oscars[1].map(esc).join(' · '):'')+'</p>':'';
- dialog('<div class="detail"><div>'+art(f)+(!f.book?'<a class="kpout" href="'+url+'" target="_blank" rel="noopener">'+(f.id?'Открыть на Кинопоиске':'Найти на Кинопоиске')+'</a>':'')+'</div><div><small>'+esc(f.club)+'</small><h2>'+esc(f.title)+'</h2>'+[f.year,duration(f.min),...f.countries].filter(Boolean).map(esc).join(' · ')+rating(f,true)+'<p>'+esc(f.dir)+'<br>'+f.genres.map(esc).join(', ')+'</p>'+(f.summary?'<p>'+esc(f.summary)+'</p>':'')+(f.actors?.length?'<h3>В ролях</h3><p>'+f.actors.map(esc).join(', ')+'</p>':'')+awards+'<h3>В программе клуба</h3><p>'+(groups.get(f.key)||[f]).map(x=>dateText(x.date)+' · '+esc(x.club)).join('<br>')+'</p>'+(f.dir&&i>=0?'<button class="btn" data-site="director" data-num="'+i+'">'+(f.book?'Книги автора':'Работы режиссёра')+'</button>':'')+'</div></div>');$('detail').scrollTop=0;if(i>=0)window.etvAccount?.item(i)}
+ dialog('<div class="detail"><div>'+art(f,'L')+(!f.book?'<a class="kpout" href="'+url+'" target="_blank" rel="noopener">'+(f.id?'Открыть на Кинопоиске':'Найти на Кинопоиске')+'</a>':'')+'</div><div><small>'+esc(f.club)+'</small><h2>'+esc(f.title)+'</h2>'+[f.year,duration(f.min),...f.countries].filter(Boolean).map(esc).join(' · ')+rating(f,true)+'<p>'+esc(f.dir)+'<br>'+f.genres.map(esc).join(', ')+'</p>'+(f.summary?'<p>'+esc(f.summary)+'</p>':'')+(f.actors?.length?'<h3>В ролях</h3><p>'+f.actors.map(esc).join(', ')+'</p>':'')+awards+'<h3>В программе клуба</h3><p>'+(groups.get(f.key)||[f]).map(x=>dateText(x.date)+' · '+esc(x.club)).join('<br>')+'</p>'+(f.dir&&i>=0?'<button class="btn" data-site="director" data-num="'+i+'">'+(f.book?'Книги автора':'Работы режиссёра')+'</button>':'')+'</div></div>');$('detail').scrollTop=0;if(i>=0)window.etvAccount?.item(i)}
 function director(i){$('detail').close();reset();$('query').value=films[i].dir;catalog(true);navigate('films')}
 const filters=['club','date','decade','genres','countries'],years=uniq(events.map(e=>e[0].slice(0,4))).reverse();
 function options(id,name,vals){$(id).innerHTML='<option value="">'+name+'</option>'+vals.map(v=>'<option>'+esc(v)+'</option>').join('')}
@@ -480,6 +480,8 @@ function route(event){
  scrollTo(0,0)
  if(event&&!$('detail').open)focusSection($(page))
 }
+// Open Library may be unreachable: the text cover underneath stays visible.
+document.addEventListener('error',e=>{if(e.target.classList?.contains('bookcover'))e.target.remove()},true);
 onhashchange=route;route();const galleryScript=document.createElement('script');galleryScript.src='gallery.js';document.body.append(galleryScript);const memberScript=document.createElement('script');memberScript.src='members.js';document.body.append(memberScript);
 const audio=document.querySelector('audio'),tracks=['«Голубой Дунай» · Космическая одиссея','«Полёт валькирий» · Апокалипсис сегодня'],albums=[['Интерстеллар · Ханс Циммер','album/3B61kSKTxlY36cYgzvf3cP'],['Звёздные войны · Джон Уильямс','album/1HD2YLgCkCFOSeQRKWXifG'],['The Ecstasy of Gold · Эннио Морриконе','track/1CZ8dooVCpnWqlrLTac4eX']];
 let track=0;audio.volume=.35;

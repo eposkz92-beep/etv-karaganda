@@ -41,6 +41,7 @@ function bookCover(f,size){
  const id=f.cover||bookCovers[norm(f.title)+'|'+norm(f.dir).slice(0,6)]
  if(/^g:[\\w-]+$/.test(id))return 'https://books.google.com/books/content?id='+id.slice(2)+'&printsec=frontcover&img=1&zoom='+(size==='L'?2:1)
  if(/^w:[\\w/%().,'!-]+$/.test(id))return 'https://upload.wikimedia.org/wikipedia/'+id.slice(2)
+ if(/^f:\\d+$/.test(id))return 'https://fantlab.ru/images/editions/big/'+id.slice(2)
  return id>0?'https://covers.openlibrary.org/b/id/'+id+'-'+(size||'M')+'.jpg':''
 }
 `)

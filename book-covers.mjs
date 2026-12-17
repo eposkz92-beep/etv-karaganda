@@ -1,6 +1,7 @@
 // Fills public/book-covers.js with Open Library cover ids for every book in
 // the archive and the journal. Existing entries are kept, so a wrong cover can
 // be fixed by hand: put another cover id, or -1 to keep the text placeholder
+// p:<file> is a cover saved by hand in public/posters/books.
 // (0 means nothing was found and --retry may look it up again).
 // Run: node book-covers.mjs   (add --retry to look up the 0 entries again)
 import fs from 'node:fs'
@@ -42,6 +43,7 @@ function bookCover(f,size){
  if(/^g:[\\w-]+$/.test(id))return 'https://books.google.com/books/content?id='+id.slice(2)+'&printsec=frontcover&img=1&zoom='+(size==='L'?2:1)
  if(/^w:[\\w/%().,'!-]+$/.test(id))return 'https://upload.wikimedia.org/wikipedia/'+id.slice(2)
  if(/^f:\\d+$/.test(id))return 'https://fantlab.ru/images/editions/big/'+id.slice(2)
+ if(/^p:[\\w.-]+$/.test(id))return 'posters/books/'+id.slice(2)
  return id>0?'https://covers.openlibrary.org/b/id/'+id+'-'+(size||'M')+'.jpg':''
 }
 `)

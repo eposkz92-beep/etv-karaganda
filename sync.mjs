@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {findCover} from './openlibrary.mjs';
 const source='https://docs.google.com/spreadsheets/d/'+process.env.SHEET_ID+'/export?format=csv&gid=0&range=A:F';
 const clubs=['Киноклуб','Книжный клуб','Артхаус-клуб','Аниме-клуб','Хоррор-клуб','ТВ-клуб','Мульт-клуб','Философский клуб','Ностальжи-клуб'];
 function csv(text){
@@ -50,7 +51,8 @@ function parse(text,day){
 const norm=x=>x.toLowerCase().replaceAll('ё','е').replace(/[^\p{L}\p{N}]/gu,'');
 async function extra(r,secret){
  const [,club,title,,year]=r,typ=club==='ТВ-клуб'?'tv':'movie';
- if(!secret)throw Error("Missing TMDB secret");if(/Книжный|Философский/.test(club)||!/^(\d{4})/.test(year)||/^Фестивал/.test(title))return {};
+ if(/Книжный|Философский/.test(club)){const hit=await findCover(title,r[3]);return hit?{cover:hit.cover}:{}}
+ if(!secret)throw Error("Missing TMDB secret");if(!/^(\d{4})/.test(year)||/^Фестивал/.test(title))return {};
  async function api(path,query={}){
   let url=new URL('https://api.themoviedb.org/3/'+path);url.search=new URLSearchParams({api_key:secret,language:'ru-RU',...query});
   const res=await fetch(url,{signal:AbortSignal.timeout(6500)});if(!res.ok)throw Error('enrichment');return res.json()

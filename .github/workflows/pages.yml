@@ -31,6 +31,7 @@ jobs:
         run: |
           node --check public/app.js
           node --check public/journal.js
+          node --check public/book-covers.js
           node --check studio.js
           node --check poster-render.js
           node --check instagram-render.js

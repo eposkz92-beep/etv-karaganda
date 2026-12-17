@@ -22,7 +22,7 @@ const surname=a=>String(a).split(/[,(]/)[0].trim().split(/\s+/).at(-1)
 const first=t=>t.split(/[;:]/)[0].replace(/[«»"]/g,'').trim()
 async function google(title,author){
  const url=new URL('https://www.googleapis.com/books/v1/volumes')
- url.searchParams.set('q','intitle:"'+first(title)+'" inauthor:'+surname(author).slice(0,6))
+ url.searchParams.set('q','intitle:"'+first(title)+'" inauthor:'+surname(author))
  url.searchParams.set('printType','books')
  url.searchParams.set('maxResults','10')
  url.searchParams.set('fields','items(id,volumeInfo(title,authors,language,imageLinks/thumbnail))')

@@ -482,6 +482,8 @@ function route(event){
 }
 // Open Library may be unreachable: the text cover underneath stays visible.
 document.addEventListener('error',e=>{if(e.target.classList?.contains('bookcover'))e.target.remove()},true);
+// The cover stays hidden over the text cover until it has really loaded.
+document.addEventListener('load',e=>{const i=e.target;if(i.classList?.contains('bookcover')){if(i.naturalWidth<60)i.remove();else i.classList.add('loaded')}},true);
 onhashchange=route;route();const galleryScript=document.createElement('script');galleryScript.src='gallery.js';document.body.append(galleryScript);const memberScript=document.createElement('script');memberScript.src='members.js';document.body.append(memberScript);
 const audio=document.querySelector('audio'),tracks=['«Голубой Дунай» · Космическая одиссея','«Полёт валькирий» · Апокалипсис сегодня'],albums=[['Интерстеллар · Ханс Циммер','album/3B61kSKTxlY36cYgzvf3cP'],['Звёздные войны · Джон Уильямс','album/1HD2YLgCkCFOSeQRKWXifG'],['The Ecstasy of Gold · Эннио Морриконе','track/1CZ8dooVCpnWqlrLTac4eX']];
 let track=0;audio.volume=.35;

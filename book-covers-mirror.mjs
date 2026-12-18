@@ -12,7 +12,7 @@ const covers=JSON.parse(text.slice(start,end))
 const agent={'User-Agent':'Karaganda-eTV/1.0 (https://kinoclub-etv.web.app/#contacts)'}
 function source(id){
  if(id>0)return ['ol-'+id,'https://covers.openlibrary.org/b/id/'+id+'-L.jpg']
- if(/^g:[\w-]+$/.test(id))return ['g-'+id.slice(2),'https://books.google.com/books/content?id='+id.slice(2)+'&printsec=frontcover&img=1&zoom=2']
+ if(/^g:[\w-]+$/.test(id))return ['g-'+id.slice(2),'https://books.google.com/books/content?id='+id.slice(2)+'&printsec=frontcover&img=1&zoom=1']
  if(/^f:\d+$/.test(id))return ['f-'+id.slice(2),'https://fantlab.ru/images/editions/big/'+id.slice(2)]
  if(/^w:/.test(id))return ['w-'+decodeURIComponent(id.split('/').at(-1)).replace(/\.\w+$/,'').replace(/[^\w-]/g,'').slice(-40),'https://upload.wikimedia.org/wikipedia/'+id.slice(2)]
 }
